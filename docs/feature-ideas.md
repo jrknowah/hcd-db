@@ -4,7 +4,7 @@ Ideas gathered by the `feature-scout` agent (`.claude/agents/feature-scout.md`) 
 team. Run `/scout-features [focus]` in Claude Code to add more. Ideas here are proposals,
 not commitments: move one into an issue or PR when you decide to build it.
 
-Status values: `new`, `accepted`, `in progress`, `shipped`, `rejected`.
+Status values: `new`, `accepted`, `in progress`, `built, not yet deployed`, `shipped`, `rejected`.
 
 ## Template
 
@@ -29,7 +29,7 @@ placeholders, unused routes), workflow friction, domain / compliance guidance, c
 products.
 
 ### FI-001: Require sign-in and site scope on every client-data API route
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Org admins and every client are exposed: most clinical routers are mounted
   without `authMiddleware`, and the frontend's `/api/*` is rewritten to a public App Service,
   so chart reads, edits and deletes do not need a token. Site scoping (`config/siteAccess.js`)
@@ -53,7 +53,7 @@ products.
 - **Touches:** `src/backend/server.cjs`, `src/backend/middleware/auth.js`, new `middleware/clientAccess.js`, `config/siteAccess.js`, `src/backend/store/slices/*` (auth headers), backend tests.
 
 ### FI-002: Housing outcomes report (exits to permanent housing)
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Org admins cannot see the main interim-housing outcome, which is the share of
   exits that go to permanent housing, by site and month. The Exit Form records it, but no
   report reads it.
@@ -72,7 +72,7 @@ products.
 - **Touches:** `src/backend/routes/admin/analytics.cjs`, `src/views/admin/AdminAnalytics.jsx` (category list).
 
 ### FI-003: Section 6 IDT Case Manager notes get the 90-day due notice and a report column
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Case managers get no "next IDT due" prompt, and supervisors cannot see overdue
   case-manager IDT notes. Nurses and providers have both.
 - **Proposal:** Reuse `IdtDueNotice` on the Section 6 IDT CM tab and add an `IDTCaseManager`
@@ -87,7 +87,7 @@ products.
 - **Touches:** `src/views/Section-6/IDTNoteCM.jsx`, `src/backend/routes/admin/documentation.cjs`, `src/views/admin/DocumentationReport.jsx`, tests.
 
 ### FI-004: "My due items" worklist for front-line staff
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Case managers and nurses have no list of what is due for their clients. The
   only list is the admin documentation report, and the dashboard's "Recent Activity" tab is
   an empty placeholder. Staff have to open each chart to find missing intake, overdue
@@ -108,7 +108,7 @@ products.
 - **Touches:** `src/backend/routes/admin/documentation.cjs` (extract), new `routes/worklist.js`, `src/views/Dashboard/DashboardClient.jsx`.
 
 ### FI-005: Consent expiration and revocation tracker
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Case managers and site admins cannot tell when a client's authorizations lapse
   or were revoked. Expiration dates are captured but never shown, and the "Revocation of
   Consent form" the HMIS consent refers to does not exist in the app.
@@ -130,7 +130,7 @@ products.
 - **Touches:** `src/backend/routes/authSig.js`, `store/dbScripts/AuthSig.sql`, `src/views/Section-1/ClientFace.jsx` or `Section-2/AuthSig.jsx`, `documentation.cjs`.
 
 ### FI-006: Audit log of who viewed which chart
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Org admins and auditors cannot answer "who viewed this client's record?" The
   audit log records locks, unlocks, readmissions, exports and report views, but not chart
   reads or most edits. The general `auditLog` middleware only writes to the console and is
@@ -150,7 +150,7 @@ products.
 - **Touches:** new `src/backend/middleware/accessAudit.js`, `server.cjs`, `routes/admin/audit.cjs`, `src/views/admin/AdminAudit.jsx`.
 
 ### FI-007: Submit-and-lock and soft delete for Section 3 and Section 6 records
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Providers, auditors and clients are exposed to silent loss: Section 4 and 5
   notes lock on submit and archive before an unlock, but IDT case-manager notes,
   reassessments and misc documents can be changed or hard-deleted at any time, with no record.
@@ -189,7 +189,7 @@ products.
 - **Touches:** `src/views/Section-2/AuthSig.jsx`, `src/components/shared/SignaturePad.js`, `authSigSlice.js`, `routes/authSig.js`.
 
 ### FI-009: Configurable organization name and versioned consent templates
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Site admins cannot update legal or consent text without a code change. A
   hard-coded organization name appears 36 times across 6 Section 2 forms even though the app
   is now branded per deployment. Some terms are out of date (a Whole Person Care expiry of
@@ -208,7 +208,7 @@ products.
 - **Touches:** `src/views/Section-2/*`, `src/context/config.jsx`, `routes/authSig.js`, `routes/clientExport.js`.
 
 ### FI-010: Align intake demographics with current HUD HMIS data standards
-- **Status:** new
+- **Status:** built, not yet deployed (see docs/deploy-fi-batch-1.md)
 - **Problem:** Case managers re-enter data into LA HMIS, and the app's intake does not match
   HUD elements. Race and ethnicity are separate single-selects using pre-FY2024 values. There
   are no Prior Living Situation, Disabling Condition or HMIS client ID fields.
