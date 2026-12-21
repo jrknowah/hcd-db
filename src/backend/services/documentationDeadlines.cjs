@@ -70,6 +70,18 @@ const fmtDue = (client, days) => {
   return `by ${d.toISOString().slice(0, 10)}`;
 };
 
+// A local Date as YYYY-MM-DD
+const fmtLocalDate = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// A date + days, as YYYY-MM-DD
+const addDays = (value, days) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Nothing on file: "missing" once the grace period has run out (graceDays
@@ -80,10 +92,17 @@ const notEntered = (client, graceDays, what = 'Not entered') =>
     ? { status: 'missing', detail: what }
     : { status: 'pending', detail: `${what} (due ${fmtDue(client, graceDays)})` };
 
+// Due-date rule of a check, for the staff worklist's "due soon" items (the
+// admin reports don't use it): a record not entered yet is due graceDays
+// after the admit date; a record that is up to date is next due everyDays
+// after its last update. Attached to the evaluate function by recordCheck /
+// assessmentCheck, or set as `due` on a check with its own evaluate.
+const withDue = (due, evaluate) => Object.assign(evaluate, { due });
+
 // Simple "is there a record, is any of it a draft, is it recent enough" check
 // used by most notes and forms.
 function recordCheck({ graceDays, staleDays, required = true, draftLabel = 'draft' }) {
-  return (row, client, ctx) => {
+  return withDue({ graceDays: required ? graceDays : undefined, everyDays: staleDays }, (row, client, ctx) => {
     if (!row || !row.total) {
       return required ? notEntered(client, graceDays) : { status: 'na', detail: 'None on file' };
     }
@@ -96,7 +115,7 @@ function recordCheck({ graceDays, staleDays, required = true, draftLabel = 'draf
       return { status: 'overdue', detail: `Last updated ${age} days ago (every ${staleDays} days expected)`, lastAt };
     }
     return { status: 'ok', detail: `${plural(row.total, 'record')} on file`, lastAt };
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +152,7 @@ const BEHAVIORAL_CHECKS = [
              ${LAST_AT()} AS lastAt
       FROM AuthorizationForms
       GROUP BY ${CID()}`,
+    due: { graceDays: INTAKE_DUE_DAYS },
     evaluate: (row, client) => {
       const coreSigned = Number(row?.coreSigned) || 0;
       const unsigned = Number(row?.unsigned) || 0;
@@ -188,6 +208,7 @@ const BEHAVIORAL_CHECKS = [
              SUM(CASE WHEN ISNULL(completionStatus, '') <> 'Complete' THEN 1 ELSE 0 END) AS unfinished
       FROM ReassessmentData
       GROUP BY ${CID()}`,
+    due: { graceDays: REASSESS_EVERY_DAYS, everyDays: REASSESS_EVERY_DAYS },
     evaluate: (row, client, ctx) => {
       const every = REASSESS_EVERY_DAYS;
       if (!row || !row.total) {
@@ -218,6 +239,7 @@ const BEHAVIORAL_CHECKS = [
       FROM AssessmentCarePlans
       WHERE ISNULL(assessmentStatus, '') NOT IN ('Deleted', 'Cancelled')
       GROUP BY ${CID()}`,
+    due: { graceDays: INTAKE_DUE_DAYS },
     evaluate: (row, client) => {
       if (!row || !row.total) return notEntered(client, INTAKE_DUE_DAYS);
       const lastAt = row.lastAt || null;
@@ -279,6 +301,16 @@ const BEHAVIORAL_CHECKS = [
       }
       return { status: 'ok', detail: `${lastWeek} notes last week, ${row.thisWeek} this week`, lastAt };
     },
+    // This week's notes are due by Sunday, for clients who were here when the
+    // week started (the same clients held to last week's count next week).
+    nextDue: (row, client, ctx) => {
+      if (client.admitDate && new Date(client.admitDate) >= ctx.thisWeekStart) return null;
+      const thisWeek = Number(row?.thisWeek) || 0;
+      if (thisWeek >= ENCOUNTER_NOTES_PER_WEEK) return null;
+      const sunday = new Date(ctx.thisWeekStart);
+      sunday.setDate(sunday.getDate() + 6);
+      return { dueDate: fmtLocalDate(sunday), detail: `${thisWeek} of ${ENCOUNTER_NOTES_PER_WEEK} notes this week` };
+    },
   },
   {
     key: 'caseManagerIdt',
@@ -296,7 +328,7 @@ const BEHAVIORAL_CHECKS = [
 ];
 
 function assessmentCheck(graceDays) {
-  return (row, client) => {
+  return withDue({ graceDays }, (row, client) => {
     if (!row || !row.total) return notEntered(client, graceDays);
     const lastAt = row.lastAt || null;
     if (!row.complete) {
@@ -304,7 +336,7 @@ function assessmentCheck(graceDays) {
       return { status: 'incomplete', detail: `Not marked Complete${pct}`, lastAt };
     }
     return { status: 'ok', detail: 'Complete', lastAt };
-  };
+  });
 }
 
 // Section 5 notes and observation records lock on submit (isLocked = 1);
@@ -498,6 +530,23 @@ function evaluateCheck(check, data, client, ctx) {
   return item;
 }
 
+// When an item that is not a gap yet (ok / pending) next falls due:
+// { dueDate: 'YYYY-MM-DD', detail? } or null if it has no due date.
+// Used by the staff worklist to list items due soon.
+function nextDueDate(check, item, row, client, ctx) {
+  if (item.status !== 'ok' && item.status !== 'pending') return null;
+  if (check.nextDue) return check.nextDue(row, client, ctx, item);
+  const due = check.due || check.evaluate.due;
+  if (!due) return null;
+  if (item.status === 'pending' && due.graceDays && client.admitDate) {
+    return { dueDate: addDays(client.admitDate, due.graceDays) };
+  }
+  if (item.status === 'ok' && due.everyDays && item.lastAt) {
+    return { dueDate: addDays(item.lastAt, due.everyDays) };
+  }
+  return null;
+}
+
 async function buildReport(pool, areaKey, now) {
   const area = AREAS[areaKey];
   const ctx = buildContext(now);
@@ -554,4 +603,7 @@ module.exports = {
   loadCheck,
   toClient,
   evaluateCheck,
+  nextDueDate,
+  fmtDate,
+  addDays,
 };

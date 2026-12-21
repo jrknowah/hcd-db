@@ -1038,6 +1038,15 @@ try {
   console.log('⚠️  Could not load exitForm.js:', err.message);
 }
 
+// DASHBOARD "MY DUE ITEMS" WORKLIST (documentation due for clients at the user's sites)
+try {
+  const worklistRouter = require('./routes/worklist.js');
+  app.use('/api/worklist', authMiddleware, worklistRouter);
+  console.log('✅ Due items worklist router loaded');
+} catch (err) {
+  console.log('⚠️  Could not load worklist.js:', err.message);
+}
+
 // SECTION 5 NURSING ARCHIVE UPLOADERS (who uploaded each file; DB + AuditLog)
 try {
   const nursingArchiveUploadsRouter = require('./routes/nursingArchiveUploads.js');

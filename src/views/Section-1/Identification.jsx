@@ -22,6 +22,7 @@ import Referrals from './Referrals';
 import ExitForm from './ExitForm';
 import ClientExportPDF from '../../components/ClientExportPDF';
 import ClientInfoBanner from '../../components/shared/ClientInfoBanner';
+import { useTabFromLink } from '../../hooks/useTabFromLink';
 
 const DOC_TYPES = SECTION_CATEGORIES[ARCHIVE_SECTIONS.IDENTIFICATION];
 
@@ -49,7 +50,8 @@ const Identification = () => {
   
   // State management
   const [forceMockData, setForceMockData] = useState(false);
-  const [tabIndex, setTabIndex] = useState(0);
+  const tabFromLink = useTabFromLink();
+  const [tabIndex, setTabIndex] = useState(tabFromLink ?? 0);
   const [files, setFiles] = useState([]);
   const [filesToUpload, setFilesToUpload] = useState({});
   const [uploadProgress, setUploadProgress] = useState({});

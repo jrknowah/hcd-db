@@ -63,6 +63,7 @@ import { setCurrentClient as setMedObservationClient } from "../../backend/store
 import { setCurrentClient as setMedScreeningClient } from "../../backend/store/slices/medScreeningSlice";
 import { setCurrentClient as setNursingAdmissionClient } from "../../backend/store/slices/nursingAdmissionSlice";
 import { setCurrentClient as setProgressNoteClient } from "../../backend/store/slices/progressNoteSlice";
+import { useTabFromLink } from "../../hooks/useTabFromLink";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
 
@@ -90,7 +91,8 @@ const Medical = () => {
   const { clientID, client, hasClient, user, shouldUseMockData, isDevelopment } = useClientPersistence();
   const dispatch = useDispatch();
 
-  const [activeTab, setActiveTab] = useState(0);
+  const tabFromLink = useTabFromLink();
+  const [activeTab, setActiveTab] = useState(tabFromLink ?? 0);
   const [summary, setSummary] = useState({ clientID: null, sections: {}, loading: false, error: null });
 
   // 🔁 Section-switch fix: whenever the selected client changes, wipe every
