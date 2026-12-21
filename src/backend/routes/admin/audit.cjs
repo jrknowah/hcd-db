@@ -120,8 +120,9 @@ function selectList(S, { includeUserAgent = false } = {}) {
     `${sel(S, 'ip')} AS IPAddress`,
   ];
   if (includeUserAgent) fields.push(`${sel(S, 'userAgent')} AS UserAgent`);
-  // Tables without a success flag only record completed actions.
-  fields.push(`${sel(S, 'success', 'CAST(1 AS BIT)')} AS Success`);
+  // Tables without a success flag only record completed actions; rows written
+  // before the flag existed (NULL) were completed actions too.
+  fields.push(`${S.cols.success ? `ISNULL(${S.cols.success}, CAST(1 AS BIT))` : 'CAST(1 AS BIT)'} AS Success`);
   return fields.join(',\n        ');
 }
 
@@ -186,6 +187,11 @@ async function recordAuditAccess(req, action, resourceId) {
   }
 }
 
+/** Escapes LIKE wildcards so a value matches literally (default escape-free syntax). */
+function escapeLike(value) {
+  return String(value).replace(/[[%_]/g, (ch) => `[${ch}]`);
+}
+
 /**
  * Builds the shared WHERE clause + bound parameters from query filters.
  * Filters on columns the table doesn't have are ignored.
@@ -206,12 +212,26 @@ function buildFilters(S, q) {
   if (q.action) add('action', '=', 'action', sql.NVarChar(100), q.action);
   if (q.resourceType) add('resourceType', '=', 'resourceType', sql.NVarChar(100), q.resourceType);
   if (q.resourceID) add('resourceId', '=', 'resourceID', sql.NVarChar(255), q.resourceID);
-  if (q.clientID) add('clientId', '=', 'clientID', sql.NVarChar(255), q.clientID);
+  // By client: the client's current stay and its previous stays ('<clientID>~<n>').
+  // Rows from middleware/accessAudit.js always carry clientID; older rows get it
+  // from store/dbScripts/AccessAudit.sql.
+  const clientID = typeof q.clientID === 'string' ? q.clientID.trim() : '';
+  if (clientID && c.clientId) {
+    if (clientID.includes('~')) {
+      add('clientId', '=', 'clientID', sql.NVarChar(255), clientID);
+    } else {
+      clauses.push(`(${c.clientId} = @clientID OR ${c.clientId} LIKE @clientIDStays)`);
+      params.push({ name: 'clientID', type: sql.NVarChar(255), value: clientID });
+      params.push({ name: 'clientIDStays', type: sql.NVarChar(255), value: `${escapeLike(clientID)}~%` });
+    }
+  }
   if (q.startDate) add('timestamp', '>=', 'startDate', sql.DateTime2, new Date(q.startDate));
   if (q.endDate) add('timestamp', '<', 'endDate', sql.DateTime2, new Date(q.endDate));
   if (q.success === 'true' || q.success === 'false') {
-    if (c.success) {
-      add('success', '=', 'success', sql.Bit, q.success === 'true' ? 1 : 0);
+    if (c.success && q.success === 'true') {
+      clauses.push(`(${c.success} = 1 OR ${c.success} IS NULL)`);
+    } else if (c.success) {
+      add('success', '=', 'success', sql.Bit, 0);
     } else if (q.success === 'false') {
       // No success column means every recorded action succeeded.
       clauses.push('1 = 0');
@@ -417,7 +437,11 @@ router.get('/', async (req, res) => {
 
     res.json({ entries: result.recordset, total, page, pageSize });
 
-    recordAuditAccess(req, 'AUDIT_LOG_VIEW', `page=${page};size=${pageSize}`);
+    recordAuditAccess(
+      req,
+      'AUDIT_LOG_VIEW',
+      `page=${page};size=${pageSize}${req.query.clientID ? `;client=${String(req.query.clientID).slice(0, 50)}` : ''}`
+    );
   } catch (err) {
     console.error('❌ /audit list failed:', err);
     res.status(500).json({ error: 'Failed to load audit log' });

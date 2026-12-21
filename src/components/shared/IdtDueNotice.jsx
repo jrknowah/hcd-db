@@ -1,5 +1,6 @@
-// Reminder on the Section 5 IDT note tabs: nursing and provider IDT notes are
-// due every 90 days. Same rule as the Section 5 documentation report.
+// Reminder on the IDT note tabs: Section 5 nursing / provider and Section 6
+// case manager IDT notes are due every 90 days. Same rule as the
+// documentation reports (services/documentationDeadlines.cjs).
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Alert } from '@mui/material';

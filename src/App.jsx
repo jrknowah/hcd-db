@@ -407,7 +407,7 @@ const AppRoutes = () => {
                         key="behavioral"
                         area="behavioral"
                         title="Behavioral Health Documentation"
-                        subtitle="Sections 1–4: active clients whose face sheet, consent forms, assessments, care plans or encounter notes are missing, unfinished or out of date."
+                        subtitle="Sections 1–4 and 6: active clients whose face sheet, consent forms, assessments, care plans, encounter notes or case manager IDT notes are missing, unfinished or out of date."
                       />
                     </Suspense>
                   </ComponentErrorBoundary>

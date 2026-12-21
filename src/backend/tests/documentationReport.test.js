@@ -243,6 +243,21 @@ describe('GET /api/admin/documentation/:area', () => {
       expect(items.assessmentPlan.status).toBe('overdue');
     });
 
+    it('requires a Section 6 case manager IDT note every 90 days', async () => {
+      rows.Clients = [client('C1', 60), client('C2', 200), client('C3', 200), client('C4', 200)];
+      rows.IDTCaseManager = [
+        { clientID: 'C2', total: 1, lastAt: daysAgo(80) },
+        { clientID: 'C3', total: 1, lastAt: daysAgo(100) },
+      ];
+      const report = await buildReport(fakePool, 'behavioral');
+      expect(report.checks.find((c) => c.key === 'caseManagerIdt')).toMatchObject({ section: 6 });
+      const item = (id) => report.clients.find((c) => c.clientID === id).items.caseManagerIdt;
+      expect(item('C1').status).toBe('pending'); // first note has 90 days
+      expect(item('C2').status).toBe('ok');
+      expect(item('C3')).toMatchObject({ status: 'overdue', detail: 'Last updated 100 days ago (every 90 days expected)' });
+      expect(item('C4').status).toBe('missing');
+    });
+
     it('requires two encounter notes last week and flags draft notes and care plans', async () => {
       rows.Clients = [client('C1', 60), client('C2', 60), client('C3', 60), client('C4', 2)];
       rows.EncounterNotes = [

@@ -61,6 +61,8 @@ import { selectUserRoles } from "../../backend/store/slices/authSlice";
 import { canUnlockRecords, errorMessage, isRecordSubmitted, unlockIdtCaseManagerNote } from "../../utils/recordLifecycle";
 import { LifecycleStatusChip, LockedBanner, ReasonDialog, SubmitNotice } from "../../components/shared/RecordLifecycle";
 
+import IdtDueNotice from "../../components/shared/IdtDueNotice";
+
 const SUBMIT_CONFIRM = "Submit this note? Once submitted it is locked and only an IT Admin or Level 1 user can unlock it.";
 
 const EDUCATION_LEVELS = [
@@ -288,6 +290,13 @@ const IDTNoteCM = ({ clientID }) => {
     );
   }) || [];
 
+  // Each IDT meeting is its own note (deleted notes are not listed); the
+  // latest create/update of any note is when the last IDT happened (same rule
+  // as the Behavioral Health documentation report).
+  const idtActivity = (notes || []).map(n => ({
+    createdAt: n.updatedAt && new Date(n.updatedAt) > new Date(n.createdAt) ? n.updatedAt : n.createdAt,
+  }));
+
   // Format date
   const formatDate = (dateString) => {
     if (!dateString) return "N/A";
@@ -502,6 +511,8 @@ const IDTNoteCM = ({ clientID }) => {
             Add New Note
           </Button>
         </Box>
+
+        {clientID && !loading && <IdtDueNotice notes={idtActivity} label="Case Manager" />}
 
         {/* Success/Error Alerts */}
         {saveSuccess && (

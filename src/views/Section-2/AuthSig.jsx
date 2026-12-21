@@ -81,6 +81,7 @@ import ConsentPhoto from './ConsentPhoto';
 import AuthUseDiscHMHInfo from './AuthUseDiscHMHInfo';
 import AuthSigArchive from './AuthSigArchive';
 import CalAIMVerbalOptIn from './Calaimverbaloptin';
+import ConsentStatusPanel from './ConsentStatusPanel';
 
 // Mock component for forms not yet implemented
 const MockComponent = ({ title, clientID }) => (
@@ -1064,6 +1065,8 @@ const AuthSig = () => {
   const [activeModal, setActiveModal] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [activeTab, setActiveTab] = useState(0);
+  // Bumped when a form modal closes so the consents panel picks up new signatures
+  const [consentRefreshKey, setConsentRefreshKey] = useState(0);
   
   // ✅ Get client from URL/persistence
   const { clientID, client, loading: clientLoading } = useClientPersistence();
@@ -1107,6 +1110,7 @@ const AuthSig = () => {
   
   const handleCloseModal = useCallback(() => {
     setActiveModal(null);
+    setConsentRefreshKey((key) => key + 1);
   }, []);
   
   const handleCategoryChange = useCallback((category) => {
@@ -1273,6 +1277,8 @@ const AuthSig = () => {
       <ClientInfoBanner sx={{ mb: 3 }} exportSection={2} />
 
       <TabPanel value={activeTab} index={0}>
+        <ConsentStatusPanel clientID={clientID} refreshKey={consentRefreshKey} sx={{ mb: 3 }} />
+
         <CategoryFilter 
           categories={categories}
           activeCategory={categoryFilter}

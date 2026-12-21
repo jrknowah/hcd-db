@@ -310,14 +310,12 @@ const ClientProfileCard = ({
             <List dense>
               <ListItem>
                 <ListItemText 
-                  primary="Ethnicity" 
-                  secondary={selectedClient.clientEthnicity || 'Not specified'} 
-                />
-              </ListItem>
-              <ListItem>
-                <ListItemText 
-                  primary="Race" 
-                  secondary={selectedClient.clientRace || 'Not specified'} 
+                  primary="Race and Ethnicity" 
+                  secondary={
+                    selectedClient.clientRaceEthnicity
+                      ? selectedClient.clientRaceEthnicity.split('|').join('; ')
+                      : 'Not specified'
+                  } 
                 />
               </ListItem>
               <ListItem>

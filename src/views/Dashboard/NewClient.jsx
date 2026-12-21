@@ -19,10 +19,8 @@ import { useNavigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
 
 import {
-  clientEthnicityList,
   clientGenders,
   clientPronounsList,
-  clientRaceList,
   highestEdu,
   maritalStatusList,
   religiousPrefList,
@@ -31,6 +29,7 @@ import {
   clientCitizenStatus,
   hhhSiteList,
 } from 'src/data/arrayList';
+import HmisRaceEthnicitySelect from 'src/components/shared/HmisRaceEthnicitySelect';
 
 import { 
   fetchClients, 
@@ -65,8 +64,11 @@ const NewClient = ({ onClientCreated, editMode = false, clientData = null }) => 
         clientSSN: clientData.clientSSN || '',
         clientGender: clientData.clientGender || '',
         clientPronouns: clientData.clientPronouns || '',
-        clientEthnicity: clientData.clientEthnicity || '',
-        clientRace: clientData.clientRace || '',
+        // HUD 3.04 Race and Ethnicity (replaces the old separate race / ethnicity fields,
+        // which stay in the database untouched)
+        clientRaceEthnicity: clientData.clientRaceEthnicity || '',
+        clientRaceEthnicityDetail: clientData.clientRaceEthnicityDetail || '',
+        clientHmisID: clientData.clientHmisID || '',
         clientPrimaryLang: clientData.clientPrimaryLang || '',
         clientMaritalStatus: clientData.clientMaritalStatus || '',
         clientReligiousPref: clientData.clientReligiousPref || '',
@@ -87,8 +89,9 @@ const NewClient = ({ onClientCreated, editMode = false, clientData = null }) => 
       clientSSN: '',
       clientGender: '',
       clientPronouns: '',
-      clientEthnicity: '',
-      clientRace: '',
+      clientRaceEthnicity: '',
+      clientRaceEthnicityDetail: '',
+      clientHmisID: '',
       clientPrimaryLang: '',
       clientMaritalStatus: '',
       clientReligiousPref: '',
@@ -431,16 +434,44 @@ const NewClient = ({ onClientCreated, editMode = false, clientData = null }) => 
           </Grid>
 
           <Grid item xs={12} sm={4}>
-            <Typography>Ethnicity</Typography>
-            {renderSelect('', formData.clientEthnicity, handleChange('clientEthnicity'), clientEthnicityList, 'clientEthnicity')}
-          </Grid>
-          <Grid item xs={12} sm={4}>
-            <Typography>Race</Typography>
-            {renderSelect('', formData.clientRace, handleChange('clientRace'), clientRaceList, 'clientRace')}
-          </Grid>
-          <Grid item xs={12} sm={4}>
             <Typography>Primary Language</Typography>
             {renderSelect('', formData.clientPrimaryLang, handleChange('clientPrimaryLang'), clientLangList, 'clientPrimaryLang')}
+          </Grid>
+          <Grid item xs={12} sm={4}>
+            <Typography>HMIS Client ID</Typography>
+            <TextField
+              fullWidth
+              label=""
+              value={formData.clientHmisID}
+              onChange={handleChange('clientHmisID')}
+              disabled={loading}
+              inputProps={{ maxLength: 50 }}
+              helperText="The client's ID in LA HMIS, if they have one"
+            />
+          </Grid>
+        </Grid>
+        <Grid container spacing={3} sx={{ mt: 2 }}>
+          <Grid item xs={12}>
+            <HmisRaceEthnicitySelect
+              value={formData.clientRaceEthnicity}
+              onChange={(value) => {
+                setFormData((prev) => ({ ...prev, clientRaceEthnicity: value }));
+                if (localError) setLocalError(null);
+              }}
+              disabled={loading}
+            />
+          </Grid>
+          <Grid item xs={12} sm={8}>
+            <Typography>Additional Race and Ethnicity Detail (optional)</Typography>
+            <TextField
+              fullWidth
+              label=""
+              value={formData.clientRaceEthnicityDetail}
+              onChange={handleChange('clientRaceEthnicityDetail')}
+              disabled={loading}
+              inputProps={{ maxLength: 200 }}
+              helperText="Anything more the client wants to share, e.g. Puerto Rican, Hmong, Navajo Nation"
+            />
           </Grid>
         </Grid>
         <Grid container spacing={3} sx={{ mt: 2 }}>

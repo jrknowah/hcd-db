@@ -18,6 +18,7 @@ router.param('clientID', clientSiteParam); // only clients at the user's sites
 const PDFDocument = require('pdfkit');
 const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
+const { getClientConsentStatuses } = require('../utils/consentStatus');
 const authenticateToken = require('../middleware/auth');
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -670,7 +671,14 @@ const S2_FORM_RENDERERS = {
 
 // ─── Section 2 — per-form block renderer ─────────────────────────────────────
 
-function renderS2FormBlock(doc, cfg, rec) {
+const CONSENT_STATUS_LABELS = {
+  active:   'Active',
+  expiring: 'Expiring within 30 days',
+  expired:  'Expired',
+  revoked:  'Revoked',
+};
+
+function renderS2FormBlock(doc, cfg, rec, consent = null) {
   // Started forms get their own page; not-started forms are a single banner line
   if (rec) {
     doc.addPage();
@@ -737,7 +745,30 @@ function renderS2FormBlock(doc, cfg, rec) {
     ['Last Updated',    formatDate(rec.updatedAt)],
     ['Submission ID',   rec.submissionID],
     ['Priority',        rec.priority],
+    // Wording version the client signed; rows signed before versions were
+    // recorded have none
+    ['Template Version', rec.templateVersion
+      || (rec.completedAt ? 'Not recorded (signed before versions were tracked)' : 'N/A')],
   ]);
+
+  // ── Consent term and revocation (signed consents only) ──
+  if (consent) {
+    drawSubHeader(doc, 'Consent Status');
+    const pairs = [
+      ['Status',          CONSENT_STATUS_LABELS[consent.status] || consent.status],
+      ['Effective Date',  formatDateOnly(consent.effectiveDate)],
+      ['Expiration Date', consent.expirationDate ? formatDateOnly(consent.expirationDate) : 'No stated term (does not expire)'],
+    ];
+    if (consent.revocation) {
+      pairs.push(
+        ['Revoked On',          formatDateOnly(consent.revocation.revokedDate)],
+        ['Revocation Method',   consent.revocation.method],
+        ['Revocation Recorded By', consent.revocation.recordedBy],
+        ['Revocation Reason',   consent.revocation.reason || 'N/A'],
+      );
+    }
+    drawTwoColumn(doc, pairs);
+  }
 
   // ── Electronic signature ──
   const fd = (() => {
@@ -839,7 +870,7 @@ async function renderSection2(doc, pool, clientID) {
                completedBy, completedAt,
                createdBy,   createdAt,
                updatedBy,   updatedAt,
-               submissionID
+               submissionID, templateVersion
         FROM   dbo.AuthorizationForms
         WHERE  clientID = @clientID
         ORDER  BY formType, updatedAt DESC
@@ -897,9 +928,17 @@ async function renderSection2(doc, pool, clientID) {
   // ── 3. Summary table ──────────────────────────────────────────────────────
   renderS2SummaryTable(doc, byType);
 
+  // Consent terms and revocations (non-fatal: the forms still print without them)
+  const consentByType = {};
+  try {
+    (await getClientConsentStatuses(pool, clientID)).forEach(c => { consentByType[c.formType] = c; });
+  } catch (e) {
+    console.warn('Consent statuses not available for export:', e.message);
+  }
+
   // ── 4. Full detail block per form (one page each) ─────────────────────────
   S2_FORM_CONFIGS.forEach(cfg => {
-    renderS2FormBlock(doc, cfg, byType[cfg.typeID] || null);
+    renderS2FormBlock(doc, cfg, byType[cfg.typeID] || null, consentByType[cfg.typeID] || null);
   });
 
   // ── 5. Any unrecognised formType rows (future-proofing) ───────────────────
