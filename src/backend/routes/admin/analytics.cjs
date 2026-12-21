@@ -15,6 +15,7 @@
 //   EncounterNotes (ClientID, CareNoteDate, CareNoteType, CareNoteSite, CreatedBy)
 //   AuthorizationForms (clientID, formType, status)       — routes/authorization.js
 //   medical_appointments, nursing_admission, AssessmentCarePlans, AssessmentMilestones
+//   exit_form (exitDate, exitReason, permanentHousingType) — routes/exitForm.js
 // clientID types differ between tables, so joins compare as NVARCHAR.
 
 const express = require('express');
@@ -161,6 +162,101 @@ const losBucketOrder = (days) => `
     WHEN ${days} < 365  THEN 4
     ELSE 5
   END`;
+
+// ---------------------------------------------------------------------------
+// Housing outcomes (Section 1 Exit Form, dbo.exit_form)
+// ---------------------------------------------------------------------------
+// One Exit Form per stay (a readmission moves the old form to the archived
+// stay ID, see ClientStays.sql), so each row with an exit date is one exit.
+// The site and program come from that stay's Clients row.
+//
+// An exit counts as "to permanent housing" when the Exit Form's permanent
+// housing type is filled in: that picklist only offers permanent destinations
+// (PERMANENT_HOUSING_OPTIONS in src/views/Section-1/ExitForm.jsx).
+// Like HUD System Performance Measure 7b.1, exits of clients who died are left
+// out of the rate (and of the exit count it is based on, so the number of
+// deaths cannot be worked out from the figures shown).
+const EXITS_CTE = `
+  exits AS (
+    SELECT
+      CAST(x.exitDate AS DATE)                                       AS exitDate,
+      ${blank('x.exitReason', 'Not recorded')}                       AS exitReason,
+      NULLIF(LTRIM(RTRIM(x.permanentHousingType)), '')               AS permanentHousingType,
+      ${blank('c.clientSite', 'Unassigned')}                         AS site,
+      ${blank('c.clientProgram', 'Not recorded')}                    AS program
+    FROM dbo.exit_form x
+    LEFT JOIN Clients c
+      ON CAST(c.clientID AS NVARCHAR(50)) = CAST(x.clientID AS NVARCHAR(50))
+    WHERE x.exitDate IS NOT NULL
+  )`;
+
+const NOT_DECEASED = `exitReason <> 'Deceased'`;
+
+// Exits to permanent housing as a rate, grouped by one SQL expression.
+// The rate comes first so the page's bar chart shows it.
+function permanentHousingRateReport(label, groupExpr, alias, description) {
+  return {
+    label,
+    category: 'Housing Outcomes',
+    description,
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT ${groupExpr} AS ${alias},
+             ROUND(100.0 * SUM(CASE WHEN permanentHousingType IS NOT NULL THEN 1 ELSE 0 END)
+                   / NULLIF(COUNT(*), 0), 1)                                   AS permanentHousingPercent,
+             SUM(CASE WHEN permanentHousingType IS NOT NULL THEN 1 ELSE 0 END) AS permanentHousingCount,
+             COUNT(*)                                                          AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')} AND ${NOT_DECEASED}
+      GROUP BY ${groupExpr}
+      ORDER BY ${alias}
+    `,
+    bind: rangeParams,
+  };
+}
+
+const RATE_NOTE = 'Exits to permanent housing as a share of all exits (Exit Forms dated in the range), excluding clients who died, as in HUD SPM 7b.1.';
+
+const HOUSING_OUTCOME_REPORTS = {
+  exits_by_reason: {
+    label: 'Exits by Reason',
+    category: 'Housing Outcomes',
+    description: 'Exit Forms with an exit date in the range, by exit reason.',
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT exitReason, COUNT(*) AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')}
+      GROUP BY exitReason
+      ORDER BY exitCount DESC, exitReason
+    `,
+    bind: rangeParams,
+  },
+
+  permanent_housing_by_site: permanentHousingRateReport(
+    'Exits to Permanent Housing by Site', 'site', 'site', `${RATE_NOTE} Per site.`),
+
+  permanent_housing_by_program: permanentHousingRateReport(
+    'Exits to Permanent Housing by Program', 'program', 'program', `${RATE_NOTE} Per program.`),
+
+  permanent_housing_by_month: permanentHousingRateReport(
+    'Exits to Permanent Housing by Month', "FORMAT(exitDate, 'yyyy-MM')", 'period', `${RATE_NOTE} Per month of exit.`),
+
+  permanent_housing_type_mix: {
+    label: 'Permanent Housing Type Mix',
+    category: 'Housing Outcomes',
+    description: 'Exits to permanent housing in the date range, by the type of permanent housing on the Exit Form.',
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT permanentHousingType, COUNT(*) AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')} AND permanentHousingType IS NOT NULL
+      GROUP BY permanentHousingType
+      ORDER BY exitCount DESC, permanentHousingType
+    `,
+    bind: rangeParams,
+  },
+};
 
 // ---------------------------------------------------------------------------
 // REPORT REGISTRY
@@ -611,6 +707,9 @@ const REPORTS = {
     `,
     bind: rangeParams,
   },
+
+  // ----- Housing Outcomes --------------------------------------------------
+  ...HOUSING_OUTCOME_REPORTS,
 };
 
 // ---------------------------------------------------------------------------
