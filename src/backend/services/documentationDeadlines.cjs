@@ -207,6 +207,7 @@ const BEHAVIORAL_CHECKS = [
              MAX(COALESCE(CAST(dateLastReAssess AS DATETIME2), createdAt)) AS lastAt,
              SUM(CASE WHEN ISNULL(completionStatus, '') <> 'Complete' THEN 1 ELSE 0 END) AS unfinished
       FROM ReassessmentData
+      WHERE active = 1
       GROUP BY ${CID()}`,
     due: { graceDays: REASSESS_EVERY_DAYS, everyDays: REASSESS_EVERY_DAYS },
     evaluate: (row, client, ctx) => {
@@ -316,12 +317,15 @@ const BEHAVIORAL_CHECKS = [
     key: 'caseManagerIdt',
     section: 6,
     label: 'Case Manager IDT Note',
-    rule: 'A case manager IDT note at least every 90 days (first one within 90 days of admission). The note is kept up to date by editing it, so its last update counts.',
-    // One note per client (clientID is UNIQUE in dbo.IDTCaseManager); there
-    // are no drafts, so the last create or update is what counts.
+    rule: 'A submitted case manager IDT note at least every 90 days (first one within 90 days of admission). Each IDT meeting is its own note; the latest note counts.',
+    // Several notes per client (one per IDT meeting); deleted notes don't
+    // count. The latest create/update of any remaining note is the last IDT
+    // activity, and a note not yet submitted shows as incomplete.
     sql: () => `
-      SELECT ${CID()} AS clientID, COUNT(*) AS total, ${LAST_AT()} AS lastAt
+      SELECT ${CID()} AS clientID, COUNT(*) AS total, ${LAST_AT()} AS lastAt,
+             SUM(CASE WHEN submissionStatus = 'draft' THEN 1 ELSE 0 END) AS drafts
       FROM dbo.IDTCaseManager
+      WHERE active = 1
       GROUP BY ${CID()}`,
     evaluate: recordCheck({ graceDays: IDT_EVERY_DAYS, staleDays: IDT_EVERY_DAYS, draftLabel: 'note' }),
   },

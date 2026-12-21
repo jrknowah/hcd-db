@@ -17,6 +17,8 @@
 --   unlockedBy / unlockedAt / unlockReason      (last IT Admin / Level 1 unlock)
 --   active, deletedBy / deletedAt / deleteReason (soft delete; not on Bio-Social)
 --   MiscDocuments.blobName  the blob a Section 6 misc document lives in
+-- Also drops the UNIQUE constraint on IDTCaseManager.clientID so each IDT
+-- meeting gets its own note (see below).
 --
 -- How existing rows are classified:
 --   IDT case manager notes, re-assessments, misc documents: rows not changed
@@ -113,6 +115,62 @@ GO
 -- metadata row points at the blob
 IF COL_LENGTH('dbo.MiscDocuments', 'blobName') IS NULL
     ALTER TABLE dbo.MiscDocuments ADD blobName NVARCHAR(1024) NULL;
+GO
+
+-- ---------- IDT case manager: one note per IDT meeting ----------
+-- dbo.IDTCaseManager was created with clientID UNIQUE (one note per client,
+-- kept current by editing). Once a submitted note locks, staff must be able to
+-- add the next meeting's note, so drop that UNIQUE constraint (or unique
+-- index) on clientID. Existing rows are kept as they are; the newest active
+-- note is the client's current one (GET .../summary, client export, the
+-- documentation report all read the newest). IX_IDTCaseManager_ClientID (non-
+-- unique, from idtNoteCM.sql) still serves lookups; it is created below if
+-- missing.
+DECLARE @uq SYSNAME, @dropSql NVARCHAR(400);
+DECLARE uq_cursor CURSOR LOCAL FAST_FORWARD FOR
+    SELECT kc.name
+    FROM sys.key_constraints kc
+    JOIN sys.index_columns ic ON ic.object_id = kc.parent_object_id AND ic.index_id = kc.unique_index_id
+    JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+    WHERE kc.parent_object_id = OBJECT_ID('dbo.IDTCaseManager') AND kc.type = 'UQ'
+    GROUP BY kc.name
+    HAVING COUNT(*) = 1 AND MAX(c.name) = 'clientID';
+OPEN uq_cursor;
+FETCH NEXT FROM uq_cursor INTO @uq;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @dropSql = N'ALTER TABLE dbo.IDTCaseManager DROP CONSTRAINT ' + QUOTENAME(@uq) + N';';
+    EXEC sp_executesql @dropSql;
+    FETCH NEXT FROM uq_cursor INTO @uq;
+END
+CLOSE uq_cursor;
+DEALLOCATE uq_cursor;
+
+-- A unique index on clientID alone (if one was made instead of a constraint)
+DECLARE @ux SYSNAME;
+DECLARE ux_cursor CURSOR LOCAL FAST_FORWARD FOR
+    SELECT i.name
+    FROM sys.indexes i
+    JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+    JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+    WHERE i.object_id = OBJECT_ID('dbo.IDTCaseManager') AND i.is_unique = 1
+      AND i.is_primary_key = 0 AND i.is_unique_constraint = 0
+    GROUP BY i.name
+    HAVING COUNT(*) = 1 AND MAX(c.name) = 'clientID';
+OPEN ux_cursor;
+FETCH NEXT FROM ux_cursor INTO @ux;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @dropSql = N'DROP INDEX ' + QUOTENAME(@ux) + N' ON dbo.IDTCaseManager;';
+    EXEC sp_executesql @dropSql;
+    FETCH NEXT FROM ux_cursor INTO @ux;
+END
+CLOSE ux_cursor;
+DEALLOCATE ux_cursor;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_IDTCaseManager_ClientID'
+               AND object_id = OBJECT_ID('dbo.IDTCaseManager'))
+    CREATE NONCLUSTERED INDEX IX_IDTCaseManager_ClientID ON dbo.IDTCaseManager (clientID);
 GO
 
 -- ---------- submissionStatus + one-time classification ----------
