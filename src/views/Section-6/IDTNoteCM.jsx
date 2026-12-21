@@ -43,7 +43,8 @@ import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Search as SearchIcon
+  Search as SearchIcon,
+  Lock as LockIcon
 } from "@mui/icons-material";
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from "react-redux";
@@ -56,6 +57,11 @@ import {
   clearSaveSuccess
 } from "../../backend/store/slices/idtNoteCmSlice";
 import logUserAction from "../../backend/config/logAction";
+import { selectUserRoles } from "../../backend/store/slices/authSlice";
+import { canUnlockRecords, errorMessage, isRecordSubmitted, unlockIdtCaseManagerNote } from "../../utils/recordLifecycle";
+import { LifecycleStatusChip, LockedBanner, ReasonDialog, SubmitNotice } from "../../components/shared/RecordLifecycle";
+
+const SUBMIT_CONFIRM = "Submit this note? Once submitted it is locked and only an IT Admin or Level 1 user can unlock it.";
 
 const EDUCATION_LEVELS = [
   'No Formal Education',
@@ -99,6 +105,9 @@ const IDTNoteCM = ({ clientID }) => {
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
   const { notes, loading, error, saving, saveSuccess } = useSelector((state) => state.idtCaseManager);
+  // IT Admin / Level 1 can unlock and delete submitted notes
+  const canUnlock = canUnlockRecords(useSelector(selectUserRoles));
+  const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
 
   // Component state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -161,6 +170,10 @@ const IDTNoteCM = ({ clientID }) => {
 
   // Open edit dialog
   const handleEditNote = (note) => {
+    if (isRecordSubmitted(note)) {
+      handleViewNote(note);
+      return;
+    }
     setSelectedNote(note);
     setFormData({
       ...note,
@@ -182,7 +195,8 @@ const IDTNoteCM = ({ clientID }) => {
   };
 
   // Save new note
-  const handleSaveNote = async () => {
+  const handleSaveNote = async (submit = false) => {
+    if (submit && !window.confirm(SUBMIT_CONFIRM)) return;
     if (!clientID || clientID === 'mock-123') {
       alert("⚠️ Please select a valid client before saving.");
       return;
@@ -197,7 +211,7 @@ const IDTNoteCM = ({ clientID }) => {
       await dispatch(addIDTCaseManagerNote({
         ...formData,
         clientID,
-        createdBy: user?.email || "unknown"
+        submit
       })).unwrap();
       
       setDialogOpen(false);
@@ -210,8 +224,9 @@ const IDTNoteCM = ({ clientID }) => {
   };
 
   // Update existing note
-  const handleUpdateNote = async () => {
+  const handleUpdateNote = async (submit = false) => {
     if (!selectedNote?.idtCMID) return;
+    if (submit && !window.confirm(SUBMIT_CONFIRM)) return;
 
     if (!formData.idtGoals?.trim()) {
       alert("⚠️ Please enter the member's goals before saving.");
@@ -221,7 +236,7 @@ const IDTNoteCM = ({ clientID }) => {
     try {
       await dispatch(editIDTCaseManagerNote({
         idtCMID: selectedNote.idtCMID,
-        updates: formData
+        updates: { ...formData, submit }
       })).unwrap();
       
       setEditDialogOpen(false);
@@ -234,19 +249,33 @@ const IDTNoteCM = ({ clientID }) => {
     }
   };
 
-  // Delete note
-  const handleDeleteNote = async () => {
+  // Delete note (soft, with a reason); errors are shown in the dialog
+  const handleDeleteNote = async (reason) => {
     if (!selectedNote?.idtCMID) return;
 
     try {
-      await dispatch(deleteIDTCaseManagerNote(selectedNote.idtCMID)).unwrap();
-      setDeleteDialogOpen(false);
-      setSelectedNote(null);
-      dispatch(fetchIDTCaseManagerNotes(clientID));
-      await logUserAction(user, "DELETE_IDT_CM_NOTE", { clientID, idtCMID: selectedNote.idtCMID });
+      await dispatch(deleteIDTCaseManagerNote({ idtCMID: selectedNote.idtCMID, reason })).unwrap();
     } catch (err) {
-      console.error("Failed to delete note:", err);
+      throw new Error(errorMessage(err));
     }
+    setSelectedNote(null);
+    dispatch(fetchIDTCaseManagerNotes(clientID));
+    await logUserAction(user, "DELETE_IDT_CM_NOTE", { clientID, idtCMID: selectedNote.idtCMID });
+  };
+
+  // Unlock a submitted note (IT Admin / Level 1); it reopens as a draft
+  const handleUnlockNote = async (reason) => {
+    if (!selectedNote?.idtCMID) return;
+    const unlocked = await unlockIdtCaseManagerNote(selectedNote.idtCMID, reason);
+    setViewDialogOpen(false);
+    dispatch(fetchIDTCaseManagerNotes(clientID));
+    handleEditNote({
+      ...selectedNote,
+      submissionStatus: 'draft',
+      locked: false,
+      unlockedBy: unlocked.unlockedBy,
+      unlockedAt: unlocked.unlockedAt,
+    });
   };
 
   // Filter notes by search term
@@ -525,6 +554,7 @@ const IDTNoteCM = ({ clientID }) => {
                   <TableCell>Income Source</TableCell>
                   <TableCell>Work Goals</TableCell>
                   <TableCell>Case Manager</TableCell>
+                  <TableCell>Status</TableCell>
                   <TableCell align="center">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -545,6 +575,7 @@ const IDTNoteCM = ({ clientID }) => {
                       {note.idtGoals?.length > 60 ? '...' : ''}
                     </TableCell>
                     <TableCell>{note.idtHfhCM || 'N/A'}</TableCell>
+                    <TableCell><LifecycleStatusChip record={note} /></TableCell>
                     <TableCell align="center">
                       <Tooltip title="View Details">
                         <IconButton 
@@ -555,24 +586,28 @@ const IDTNoteCM = ({ clientID }) => {
                           <SearchIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
-                      <Tooltip title="Edit Note">
-                        <IconButton 
-                          size="small" 
-                          onClick={() => handleEditNote(note)}
-                          color="primary"
-                        >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete Note">
-                        <IconButton 
-                          size="small" 
-                          onClick={() => handleDeleteClick(note)}
-                          color="error"
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      {!isRecordSubmitted(note) && (
+                        <Tooltip title="Edit Note">
+                          <IconButton 
+                            size="small" 
+                            onClick={() => handleEditNote(note)}
+                            color="primary"
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {(!isRecordSubmitted(note) || canUnlock) && (
+                        <Tooltip title={isRecordSubmitted(note) ? "Delete submitted note (IT Admin / Level 1)" : "Delete Note"}>
+                          <IconButton 
+                            size="small" 
+                            onClick={() => handleDeleteClick(note)}
+                            color="error"
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -596,8 +631,14 @@ const IDTNoteCM = ({ clientID }) => {
             {editDialogOpen ? 'Edit IDT Case Manager Note' : 'Add New IDT Case Manager Note'}
           </DialogTitle>
           <DialogContent>
+            {editDialogOpen && selectedNote?.unlockedAt && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                Unlocked by {selectedNote.unlockedBy} on {formatDate(selectedNote.unlockedAt)}. Submit again to re-lock it.
+              </Alert>
+            )}
             {renderForm()}
           </DialogContent>
+          <SubmitNotice label="note" />
           <DialogActions>
             <Button onClick={() => {
               setDialogOpen(false);
@@ -607,12 +648,20 @@ const IDTNoteCM = ({ clientID }) => {
               Cancel
             </Button>
             <Button 
-              onClick={editDialogOpen ? handleUpdateNote : handleSaveNote}
-              variant="contained" 
+              onClick={() => (editDialogOpen ? handleUpdateNote(false) : handleSaveNote(false))}
+              variant="outlined" 
               disabled={saving}
               startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />}
             >
-              {saving ? 'Saving...' : (editDialogOpen ? 'Update Note' : 'Save Note')}
+              {saving ? 'Saving...' : 'Save Progress'}
+            </Button>
+            <Button 
+              onClick={() => (editDialogOpen ? handleUpdateNote(true) : handleSaveNote(true))}
+              variant="contained" 
+              disabled={saving}
+              startIcon={<LockIcon />}
+            >
+              Submit
             </Button>
           </DialogActions>
         </Dialog>
@@ -626,6 +675,14 @@ const IDTNoteCM = ({ clientID }) => {
         >
           <DialogTitle>IDT Case Manager Note Details</DialogTitle>
           <DialogContent>
+            {selectedNote && isRecordSubmitted(selectedNote) && (
+              <LockedBanner
+                label="note"
+                record={selectedNote}
+                canUnlock={canUnlock}
+                onUnlock={() => setUnlockDialogOpen(true)}
+              />
+            )}
             {selectedNote && (
               <Grid container spacing={2} sx={{ mt: 1 }}>
                 <Grid item xs={12}>
@@ -707,26 +764,21 @@ const IDTNoteCM = ({ clientID }) => {
           </DialogActions>
         </Dialog>
 
-        {/* Delete Confirmation Dialog */}
-        <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
-          <DialogTitle>Confirm Delete</DialogTitle>
-          <DialogContent>
-            <Typography>
-              Are you sure you want to delete this IDT Case Manager note? This action cannot be undone.
-            </Typography>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
-            <Button 
-              onClick={handleDeleteNote} 
-              color="error" 
-              variant="contained"
-              disabled={saving}
-            >
-              {saving ? 'Deleting...' : 'Delete'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        {/* Delete (with a reason) and Unlock dialogs */}
+        <ReasonDialog
+          open={deleteDialogOpen}
+          action="delete"
+          label={isRecordSubmitted(selectedNote) ? "submitted note" : "note"}
+          onConfirm={handleDeleteNote}
+          onClose={() => setDeleteDialogOpen(false)}
+        />
+        <ReasonDialog
+          open={unlockDialogOpen}
+          action="unlock"
+          label="note"
+          onConfirm={handleUnlockNote}
+          onClose={() => setUnlockDialogOpen(false)}
+        />
       </CardContent>
     </Card>
   );

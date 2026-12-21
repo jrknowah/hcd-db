@@ -4,6 +4,18 @@ const { clientSiteParam } = require('../middleware/clientSiteAccess');
 router.param('clientID', clientSiteParam); // only clients at the user's sites
 const sql = require('mssql');
 const { logUserAction } = require('../config/logAction');
+const { requireUnlockPermission } = require('../middleware/signedFormUnlock');
+const {
+    RECORD_TYPES, SUBMITTED, DRAFT, isSubmitted, wantsSubmit, getCurrentUser,
+    lockedResponse, submitRecord, unlockRecord,
+} = require('../utils/recordLifecycle');
+
+// Bio-Social is one assessment per client. "Save" keeps it a draft; Submit
+// ({ submit: true } on save, or PUT /complete) marks it Complete and locks
+// it - "Complete" and "submitted" are the same thing. Only IT Admin / Level 1
+// can unlock it (POST /bio-social/:clientID/unlock), which archives the
+// submitted version and returns it to In Progress. See utils/recordLifecycle.js.
+const COMPLETE_SET = "completionStatus = 'Complete', completionPercentage = 100, completedBy = @submittedBy, completedAt = @submittedAt";
 
 // Try to load azureSql module (following your existing pattern)
 let getDbConnection;
@@ -117,7 +129,16 @@ const formatBioSocialData = (rows) => {
         updatedBy: bioSocial.updatedBy,
         updatedAt: bioSocial.updatedAt,
         completedBy: bioSocial.completedBy,
-        completedAt: bioSocial.completedAt
+        completedAt: bioSocial.completedAt,
+
+        // Submit-and-lock
+        submissionStatus: bioSocial.submissionStatus || SUBMITTED,
+        submittedBy: bioSocial.submittedBy || null,
+        submittedAt: bioSocial.submittedAt || null,
+        unlockedBy: bioSocial.unlockedBy || null,
+        unlockedAt: bioSocial.unlockedAt || null,
+        unlockReason: bioSocial.unlockReason || null,
+        locked: isSubmitted(bioSocial.submissionStatus)
     };
 };
 
@@ -281,7 +302,9 @@ router.post('/bio-social/:clientID', async (req, res) => {
     
     try {
         const pool = await getDbConnection();
-        const userEmail = req.user?.email || 'system@example.com';
+        // Recorded from the signed-in user, never from the request body
+        const userEmail = getCurrentUser(req);
+        const submit = wantsSubmit(bioSocialData);
         
         // Calculate derived values
         const totalIncome = calculateTotalIncome(bioSocialData);
@@ -290,7 +313,7 @@ router.post('/bio-social/:clientID', async (req, res) => {
         
         // Check if bio-social assessment already exists for this client
         const existingQuery = `
-            SELECT bioSocialID, assessmentID FROM BioSocialAssessment 
+            SELECT bioSocialID, assessmentID, submissionStatus FROM BioSocialAssessment 
             WHERE clientID = @clientID
             ORDER BY createdAt DESC
         `;
@@ -303,7 +326,10 @@ router.post('/bio-social/:clientID', async (req, res) => {
         let operation;
 
         if (existingResult.recordset.length > 0) {
-            // Update existing bio-social assessment
+            // Update existing bio-social assessment, unless it is submitted (locked)
+            if (isSubmitted(existingResult.recordset[0].submissionStatus)) {
+                return lockedResponse(res, RECORD_TYPES.bioSocial);
+            }
             bioSocialID = existingResult.recordset[0].bioSocialID;
             operation = 'UPDATE';
             
@@ -392,10 +418,10 @@ router.post('/bio-social/:clientID', async (req, res) => {
                     completionPercentage = @completionPercentage,
                     updatedBy = @updatedBy,
                     updatedAt = GETDATE()
-                WHERE bioSocialID = @bioSocialID
+                WHERE bioSocialID = @bioSocialID AND submissionStatus = '${DRAFT}'
             `;
             
-            await pool.request()
+            const updateResult = await pool.request()
                 .input('bioSocialID', sql.VarChar, bioSocialID)
                 // Financial inputs
                 .input('clientCalWorks', sql.VarChar, bioSocialData.clientCalWorks || "0.00")
@@ -470,6 +496,11 @@ router.post('/bio-social/:clientID', async (req, res) => {
                 .input('completionPercentage', sql.Decimal, completionPercentage)
                 .input('updatedBy', sql.VarChar, userEmail)
                 .query(updateQuery);
+
+            // Submitted between the check above and this update
+            if (!updateResult.rowsAffected?.[0]) {
+                return lockedResponse(res, RECORD_TYPES.bioSocial);
+            }
 
         } else {
             // Create new bio-social assessment
@@ -601,10 +632,27 @@ router.post('/bio-social/:clientID', async (req, res) => {
                 .input('riskFactors', sql.NVarChar, bioSocialData.riskFactors)
                 .input('strengths', sql.NVarChar, bioSocialData.strengths)
                 .input('recommendedServices', sql.NVarChar, bioSocialData.recommendedServices)
-                .input('completionStatus', sql.VarChar, completionPercentage === 100 ? 'Complete' : 'In Progress')
+                // Complete only by submitting (below), never by filling every field
+                .input('completionStatus', sql.VarChar, 'In Progress')
                 .input('completionPercentage', sql.Decimal, completionPercentage)
                 .input('createdBy', sql.VarChar, userEmail)
                 .query(insertQuery);
+        }
+
+        // Submit: mark Complete and lock, as the signed-in user
+        if (submit) {
+            await pool.request()
+                .input('bioSocialID', sql.VarChar, bioSocialID)
+                .input('submittedBy', sql.NVarChar(255), userEmail)
+                .input('submittedAt', sql.DateTime2, new Date())
+                .query(`
+                    UPDATE BioSocialAssessment
+                    SET submissionStatus = '${SUBMITTED}',
+                        submittedBy = @submittedBy,
+                        submittedAt = @submittedAt,
+                        ${COMPLETE_SET}
+                    WHERE bioSocialID = @bioSocialID AND submissionStatus = '${DRAFT}'
+                `);
         }
 
         await logUserAction(req.user, `${operation}_BIO_SOCIAL_DATA`, {
@@ -621,7 +669,11 @@ router.post('/bio-social/:clientID', async (req, res) => {
             totalIncome,
             adlMetrics,
             completionPercentage,
-            message: `Bio-Social assessment ${operation === 'INSERT' ? 'created' : 'updated'} successfully` 
+            submissionStatus: submit ? SUBMITTED : DRAFT,
+            locked: submit,
+            message: submit
+                ? 'Bio-Social assessment submitted and locked'
+                : `Bio-Social assessment ${operation === 'INSERT' ? 'created' : 'updated'} successfully` 
         });
 
     } catch (error) {
@@ -637,54 +689,69 @@ router.post('/bio-social/:clientID', async (req, res) => {
     }
 });
 
-// 🔸 PUT /api/bio-social/:clientID/complete - Complete bio-social assessment
+// The client's current (latest) Bio-Social assessment ID, or null
+const latestBioSocialID = async (pool, clientID) => {
+    const result = await pool.request()
+        .input('clientID', sql.VarChar, clientID)
+        .query(`SELECT TOP 1 bioSocialID FROM BioSocialAssessment WHERE clientID = @clientID ORDER BY createdAt DESC`);
+    return result.recordset[0]?.bioSocialID || null;
+};
+
+// 🔸 PUT /api/bio-social/:clientID/complete - Complete (= submit and lock)
+// the client's bio-social assessment. Optional { timeSpent, notes } are saved
+// first. 409 RECORD_LOCKED if it is already submitted.
 router.put('/bio-social/:clientID/complete', async (req, res) => {
     const { clientID } = req.params;
-    const { timeSpent, notes } = req.body;
+    const { timeSpent, notes } = req.body || {};
     
     try {
         const pool = await getDbConnection();
-        const userEmail = req.user?.email || 'system@example.com';
-        
-        const completeQuery = `
-            UPDATE BioSocialAssessment SET
-                completionStatus = 'Complete',
-                completionPercentage = 100,
-                timeSpent = @timeSpent,
-                clientBioSocialNotes = COALESCE(@notes, clientBioSocialNotes),
-                completedBy = @completedBy,
-                completedAt = GETDATE(),
-                updatedBy = @updatedBy,
-                updatedAt = GETDATE()
-            WHERE clientID = @clientID
-        `;
-        
-        await pool.request()
-            .input('clientID', sql.VarChar, clientID)
-            .input('timeSpent', sql.Decimal, timeSpent || 0)
-            .input('notes', sql.NVarChar, notes)
-            .input('completedBy', sql.VarChar, userEmail)
-            .input('updatedBy', sql.VarChar, userEmail)
-            .query(completeQuery);
+        const bioSocialID = await latestBioSocialID(pool, clientID);
+        if (!bioSocialID) {
+            return res.status(404).json({ error: 'No bio-social assessment found for this client' });
+        }
 
-        await logUserAction(req.user, 'COMPLETE_BIO_SOCIAL_ASSESSMENT', {
-            clientID,
-            timeSpent
-        });
+        if (timeSpent !== undefined || notes !== undefined) {
+            await pool.request()
+                .input('bioSocialID', sql.VarChar, bioSocialID)
+                .input('timeSpent', sql.Decimal, timeSpent || 0)
+                .input('notes', sql.NVarChar, notes)
+                .query(`
+                    UPDATE BioSocialAssessment SET
+                        timeSpent = @timeSpent,
+                        clientBioSocialNotes = COALESCE(@notes, clientBioSocialNotes)
+                    WHERE bioSocialID = @bioSocialID AND submissionStatus = '${DRAFT}'
+                `);
+        }
 
-        res.json({ 
-            success: true, 
-            message: 'Bio-Social assessment completed successfully',
-            completedAt: new Date().toISOString(),
-            completedBy: userEmail
-        });
+        await logUserAction(req.user, 'COMPLETE_BIO_SOCIAL_ASSESSMENT', { clientID, bioSocialID });
 
+        return submitRecord({ req, res, recordType: 'bioSocial', id: bioSocialID, getPool: getDbConnection, extraSet: COMPLETE_SET });
     } catch (error) {
         console.error('Error completing bio-social assessment:', error);
         res.status(500).json({ 
             error: 'Failed to complete bio-social assessment',
             details: error.message 
         });
+    }
+});
+
+// 🔸 POST /api/bio-social/:clientID/unlock - IT Admin / Level 1, { reason }
+// required. Archives the submitted version and returns it to In Progress.
+router.post('/bio-social/:clientID/unlock', requireUnlockPermission('a submitted bio-social assessment'), async (req, res) => {
+    try {
+        const pool = await getDbConnection();
+        const bioSocialID = await latestBioSocialID(pool, req.params.clientID);
+        if (!bioSocialID) {
+            return res.status(404).json({ error: 'No bio-social assessment found for this client' });
+        }
+        return unlockRecord({
+            req, res, recordType: 'bioSocial', id: bioSocialID, getPool: getDbConnection,
+            extraSet: "completionStatus = 'In Progress', completedBy = NULL, completedAt = NULL",
+        });
+    } catch (error) {
+        console.error('Error unlocking bio-social assessment:', error.message);
+        res.status(500).json({ error: 'Failed to unlock bio-social assessment' });
     }
 });
 

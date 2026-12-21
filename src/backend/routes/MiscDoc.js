@@ -10,6 +10,54 @@ router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 // Database connection
 const { getPool } = require('../store/azureSql');
+const { requireUnlockPermission } = require('../middleware/signedFormUnlock');
+const {
+  RECORD_TYPES, ACTIVE_SQL, EDITABLE_SQL, SUBMITTED, DRAFT, getCurrentUser, wantsSubmit,
+  lockedResponse, lockView, rejectIfLocked, submitRecord, unlockRecord, softDeleteRecord,
+} = require('../utils/recordLifecycle');
+
+// Submit-and-lock and soft delete (utils/recordLifecycle.js). A misc
+// document is a stored file plus its metadata row in dbo.MiscDocuments.
+// - Draft: the metadata can be edited and the document can be deleted (with a
+//   reason) by staff who can see the client.
+// - Submitted (locked): the metadata can't be edited and the document can't be
+//   removed, except by IT Admin / Level 1 (unlock, or delete with a reason).
+//   Filing actions (approve, archive) still work: they don't change the
+//   document or what it says about the client.
+// - Delete is soft: the row is marked inactive with who/when/why and the file
+//   itself (blob or disk) is kept.
+// Documents uploaded on the Section 6 screen live in blob storage (shared
+// /api/upload); the screen registers each one here (POST .../register).
+
+// Metadata staff may edit on a draft document (column -> SQL type)
+const EDITABLE_METADATA = {
+  documentCategory: sql.NVarChar(100),
+  documentDescription: sql.NVarChar(sql.MAX),
+  confidentialityLevel: sql.NVarChar(50),
+  retentionDate: sql.Date,
+  tags: sql.NVarChar(sql.MAX),
+  relatedDocuments: sql.NVarChar(sql.MAX),
+};
+
+// Mirrors sanitizeSegment() in routes/files.js (blob folder for a clientID)
+const sanitizeSegment = (s) => String(s || '').replace(/[^\w\- ]+/g, '_').trim().replace(/\s+/g, '_');
+
+// Blobs are stored at {clientID}/{folder}/{file}
+const isBlobOfClient = (clientID, blobName) =>
+  typeof blobName === 'string' && !blobName.includes('..') &&
+  [sanitizeSegment(clientID), String(clientID)].some(prefix => blobName.startsWith(`${prefix}/`));
+
+const parseJsonColumns = (document) => {
+  if (document.tags) document.tags = JSON.parse(document.tags);
+  if (document.relatedDocuments) document.relatedDocuments = JSON.parse(document.relatedDocuments);
+  return document;
+};
+
+// What the browser gets for a document: no soft-delete bookkeeping
+const publicDocument = (row) => {
+  const { deletedBy, deletedAt, deleteReason, ...rest } = row;
+  return lockView(rest);
+};
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -95,7 +143,7 @@ router.get('/misc-documents/:clientID/categories', async (req, res) => {
           documentCategory as category,
           COUNT(*) as count
         FROM dbo.MiscDocuments 
-        WHERE clientID = @clientID AND isArchived = 0
+        WHERE clientID = @clientID AND isArchived = 0 AND ${ACTIVE_SQL}
         GROUP BY documentCategory
         ORDER BY count DESC
       `);
@@ -150,7 +198,7 @@ router.get('/misc-documents/:clientID/summary', async (req, res) => {
           MAX(uploadDate) as lastUpload,
           SUM(CASE WHEN retentionDate <= DATEADD(day, 30, GETDATE()) THEN 1 ELSE 0 END) as retentionAlerts
         FROM dbo.MiscDocuments 
-        WHERE clientID = @clientID
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
       `);
 
     const summary = result.recordset[0];
@@ -162,7 +210,7 @@ router.get('/misc-documents/:clientID/summary', async (req, res) => {
           documentCategory,
           COUNT(*) as count
         FROM dbo.MiscDocuments 
-        WHERE clientID = @clientID AND isArchived = 0
+        WHERE clientID = @clientID AND isArchived = 0 AND ${ACTIVE_SQL}
         GROUP BY documentCategory
       `);
 
@@ -176,7 +224,7 @@ router.get('/misc-documents/:clientID/summary', async (req, res) => {
       .query(`
         SELECT TOP 1 originalFileName
         FROM dbo.MiscDocuments 
-        WHERE clientID = @clientID
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
         ORDER BY accessCount DESC
       `);
 
@@ -216,7 +264,7 @@ router.get('/misc-documents/:documentID/download', async (req, res) => {
       .query(`
         SELECT filePath, originalFileName, mimeType, accessCount
         FROM dbo.MiscDocuments 
-        WHERE documentID = @documentID
+        WHERE documentID = @documentID AND ${ACTIVE_SQL}
       `);
 
     if (result.recordset.length === 0) {
@@ -261,7 +309,8 @@ router.get('/misc-documents/:documentID/download', async (req, res) => {
 router.post('/misc-documents/:documentID/approve', async (req, res) => {
   try {
     const { documentID } = req.params;
-    const { approvedBy } = req.body;
+    // Recorded from the signed-in user, never from the request body
+    const approvedBy = getCurrentUser(req);
 
     const pool = await getPool();
     const result = await pool.request()
@@ -274,18 +323,14 @@ router.post('/misc-documents/:documentID/approve', async (req, res) => {
             approvalDate = @approvalDate,
             updatedAt = GETDATE()
         OUTPUT inserted.*
-        WHERE documentID = @documentID
+        WHERE documentID = @documentID AND ${ACTIVE_SQL}
       `);
 
     if (result.recordset.length === 0) {
       return res.status(404).json({ message: 'Document not found' });
     }
 
-    const document = result.recordset[0];
-    if (document.tags) document.tags = JSON.parse(document.tags);
-    if (document.relatedDocuments) document.relatedDocuments = JSON.parse(document.relatedDocuments);
-
-    res.json(document);
+    res.json(publicDocument(parseJsonColumns(result.recordset[0])));
   } catch (error) {
     console.error('Error approving document:', error);
     res.status(500).json({
@@ -314,24 +359,145 @@ router.post('/misc-documents/:documentID/archive', async (req, res) => {
         SET isArchived = @isArchived,
             updatedAt = GETDATE()
         OUTPUT inserted.*
-        WHERE documentID = @documentID
+        WHERE documentID = @documentID AND ${ACTIVE_SQL}
       `);
 
     if (result.recordset.length === 0) {
       return res.status(404).json({ message: 'Document not found' });
     }
 
-    const document = result.recordset[0];
-    if (document.tags) document.tags = JSON.parse(document.tags);
-    if (document.relatedDocuments) document.relatedDocuments = JSON.parse(document.relatedDocuments);
-
-    res.json(document);
+    res.json(publicDocument(parseJsonColumns(result.recordset[0])));
   } catch (error) {
     console.error('Error archiving document:', error);
     res.status(500).json({
       message: 'Error archiving document',
       error: error.message
     });
+  }
+});
+
+/**
+ * POST /api/misc-documents/:documentID/submit
+ * Submit (lock) a draft document as it stands.
+ */
+router.post('/misc-documents/:documentID/submit', (req, res) =>
+  submitRecord({ req, res, recordType: 'miscDocument', id: req.params.documentID, getPool })
+);
+
+/**
+ * POST /api/misc-documents/:documentID/unlock
+ * IT Admin / Level 1 only, { reason } required. Archives the submitted
+ * version and returns the document to draft.
+ */
+router.post('/misc-documents/:documentID/unlock', requireUnlockPermission('a submitted document'), (req, res) =>
+  unlockRecord({ req, res, recordType: 'miscDocument', id: req.params.documentID, getPool })
+);
+
+/**
+ * GET /api/misc-documents/:clientID/records
+ * Lock state of the client's blob-backed documents, keyed by blobName, so
+ * the Section 6 screen can show Draft / Submitted and hide deleted files.
+ * Deleted rows are listed (active: false) without who/why.
+ */
+router.get('/misc-documents/:clientID/records', async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('clientID', sql.NVarChar(50), req.params.clientID)
+      .query(`
+        SELECT documentID, clientID, blobName, documentCategory, uploadedBy, uploadDate,
+               submissionStatus, submittedBy, submittedAt, unlockedBy, unlockedAt, active
+        FROM dbo.MiscDocuments
+        WHERE clientID = @clientID AND blobName IS NOT NULL
+      `);
+    res.json(result.recordset.map(row => publicDocument({ ...row, active: row.active === true || row.active === 1 })));
+  } catch (error) {
+    console.error('Error fetching misc document records:', error.message);
+    res.status(500).json({ message: 'Error fetching misc document records', error: error.message });
+  }
+});
+
+/**
+ * POST /api/misc-documents/:clientID/register
+ * Record a document the Section 6 screen stored in blob storage (through the
+ * shared /api/upload). Body: { blobName, fileName, category, description,
+ * fileSize, mimeType, submit, legacy }. `legacy: true` adopts a file uploaded
+ * before records were kept (uploader unknown). Returns the existing row if the
+ * blob is already registered; 409 DOCUMENT_DELETED if it was deleted.
+ */
+router.post('/misc-documents/:clientID/register', async (req, res) => {
+  const { clientID } = req.params;
+  const body = req.body || {};
+  const blobName = typeof body.blobName === 'string' ? body.blobName.trim() : '';
+  if (!blobName || blobName.length > 1024 || !isBlobOfClient(clientID, blobName)) {
+    return res.status(400).json({ message: 'blobName must be one of this client\'s stored files' });
+  }
+
+  const text = (v, max, fallback) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback);
+  const baseName = path.basename(blobName).slice(0, 255);
+  const category = text(body.category, 100, 'Other');
+  const currentUser = getCurrentUser(req);
+  const legacy = body.legacy === true || body.legacy === 'true';
+  // Only a draft can be registered as a legacy file; it is submitted separately
+  const submit = !legacy && wantsSubmit(body);
+  const now = new Date();
+
+  const retentionDate = new Date(now);
+  retentionDate.setFullYear(retentionDate.getFullYear() + getRetentionYears(category.toLowerCase().split(' ')[0]));
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('clientID', sql.NVarChar(50), clientID)
+      .input('blobName', sql.NVarChar(1024), blobName)
+      .input('fileName', sql.NVarChar(255), baseName)
+      .input('originalFileName', sql.NVarChar(255), text(body.fileName, 255, baseName))
+      .input('fileSize', sql.BigInt, Number.isFinite(Number(body.fileSize)) ? Math.max(0, Number(body.fileSize)) : 0)
+      .input('mimeType', sql.NVarChar(100), text(body.mimeType, 100, 'application/octet-stream'))
+      .input('filePath', sql.NVarChar(500), `blob:${blobName}`.slice(0, 500))
+      .input('documentCategory', sql.NVarChar(100), category)
+      .input('documentDescription', sql.NVarChar(sql.MAX), text(body.description, 4000, null))
+      .input('uploadDate', sql.Date, now)
+      .input('retentionDate', sql.Date, retentionDate)
+      .input('uploadedBy', sql.NVarChar(100), legacy ? 'unknown' : currentUser.slice(0, 100))
+      .input('createdBy', sql.NVarChar(100), currentUser.slice(0, 100))
+      .input('tags', sql.NVarChar(sql.MAX), JSON.stringify([category]))
+      .input('submissionStatus', sql.NVarChar(20), submit ? SUBMITTED : DRAFT)
+      .input('submittedBy', sql.NVarChar(255), submit ? currentUser : null)
+      .input('submittedAt', sql.DateTime2, submit ? now : null)
+      .query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        IF NOT EXISTS (SELECT 1 FROM dbo.MiscDocuments WITH (UPDLOCK, HOLDLOCK)
+                       WHERE clientID = @clientID AND blobName = @blobName)
+          INSERT INTO dbo.MiscDocuments (
+            clientID, blobName, fileName, originalFileName, fileSize, mimeType, filePath,
+            documentCategory, documentDescription, uploadDate, lastAccessed,
+            accessCount, isArchived, retentionDate, confidentialityLevel,
+            uploadedBy, approvedBy, approvalDate, version, checksum, tags,
+            relatedDocuments, createdBy, createdAt, updatedBy, updatedAt,
+            submissionStatus, submittedBy, submittedAt
+          ) VALUES (
+            @clientID, @blobName, @fileName, @originalFileName, @fileSize, @mimeType, @filePath,
+            @documentCategory, @documentDescription, @uploadDate, NULL,
+            0, 0, @retentionDate, 'Medium',
+            @uploadedBy, NULL, NULL, 1, NULL, @tags,
+            '[]', @createdBy, GETDATE(), @createdBy, GETDATE(),
+            @submissionStatus, @submittedBy, @submittedAt
+          );
+        COMMIT TRANSACTION;
+        SELECT * FROM dbo.MiscDocuments WHERE clientID = @clientID AND blobName = @blobName;
+      `);
+
+    const row = result.recordset[0];
+    if (!row) return res.status(500).json({ message: 'Error registering document' });
+    if (row.active === false || row.active === 0) {
+      return res.status(409).json({ code: 'DOCUMENT_DELETED', message: 'This document has been deleted' });
+    }
+    res.status(201).json(publicDocument(parseJsonColumns(row)));
+  } catch (error) {
+    console.error('Error registering misc document:', error.message);
+    res.status(500).json({ message: 'Error registering document', error: error.message });
   }
 });
 
@@ -351,8 +517,10 @@ router.post('/misc-documents/:clientID/upload', upload.single('file'), async (re
       description = '',
       confidentialityLevel = 'Medium',
       tags = '',
-      uploadedBy = 'system'
     } = req.body;
+    // Recorded from the signed-in user, never from the request body
+    const uploadedBy = getCurrentUser(req);
+    const submit = wantsSubmit(req.body);
 
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
@@ -384,13 +552,17 @@ router.post('/misc-documents/:clientID/upload', upload.single('file'), async (re
       .input('tags', sql.NVarChar(sql.MAX), JSON.stringify(tagsArray))
       .input('relatedDocuments', sql.NVarChar(sql.MAX), JSON.stringify([]))
       .input('createdBy', sql.NVarChar(100), uploadedBy)
+      .input('submissionStatus', sql.NVarChar(20), submit ? SUBMITTED : DRAFT)
+      .input('submittedBy', sql.NVarChar(255), submit ? uploadedBy : null)
+      .input('submittedAt', sql.DateTime2, submit ? new Date() : null)
       .query(`
         INSERT INTO dbo.MiscDocuments (
           clientID, fileName, originalFileName, fileSize, mimeType, filePath,
           documentCategory, documentDescription, uploadDate, lastAccessed,
           accessCount, isArchived, retentionDate, confidentialityLevel,
           uploadedBy, approvedBy, approvalDate, version, checksum, tags,
-          relatedDocuments, createdBy, createdAt, updatedBy, updatedAt
+          relatedDocuments, createdBy, createdAt, updatedBy, updatedAt,
+          submissionStatus, submittedBy, submittedAt
         ) 
         OUTPUT inserted.*
         VALUES (
@@ -398,15 +570,12 @@ router.post('/misc-documents/:clientID/upload', upload.single('file'), async (re
           @documentCategory, @documentDescription, @uploadDate, NULL,
           0, 0, @retentionDate, @confidentialityLevel,
           @uploadedBy, NULL, NULL, @version, @checksum, @tags,
-          @relatedDocuments, @createdBy, GETDATE(), @createdBy, GETDATE()
+          @relatedDocuments, @createdBy, GETDATE(), @createdBy, GETDATE(),
+          @submissionStatus, @submittedBy, @submittedAt
         )
       `);
 
-    const document = result.recordset[0];
-    document.tags = JSON.parse(document.tags);
-    document.relatedDocuments = JSON.parse(document.relatedDocuments);
-
-    res.json(document);
+    res.json(publicDocument(parseJsonColumns(result.recordset[0])));
   } catch (error) {
     console.error('Error uploading document:', error);
 
@@ -459,9 +628,16 @@ router.get('/misc-documents/:clientID', async (req, res) => {
         createdBy,
         createdAt,
         updatedBy,
-        updatedAt
+        updatedAt,
+        blobName,
+        submissionStatus,
+        submittedBy,
+        submittedAt,
+        unlockedBy,
+        unlockedAt,
+        unlockReason
       FROM dbo.MiscDocuments 
-      WHERE clientID = @clientID
+      WHERE clientID = @clientID AND ${ACTIVE_SQL}
     `;
 
     const request = pool.request();
@@ -483,7 +659,7 @@ router.get('/misc-documents/:clientID', async (req, res) => {
 
     const result = await request.query(sqlQuery);
 
-    const documents = result.recordset.map(doc => ({
+    const documents = result.recordset.map(doc => lockView({
       ...doc,
       tags: doc.tags ? JSON.parse(doc.tags) : [],
       relatedDocuments: doc.relatedDocuments ? JSON.parse(doc.relatedDocuments) : []
@@ -501,64 +677,49 @@ router.get('/misc-documents/:clientID', async (req, res) => {
 
 /**
  * PUT /api/misc-documents/:documentID
- * Update specific document metadata
+ * Update a draft document's metadata (EDITABLE_METADATA only). Submitted
+ * documents answer 409 RECORD_LOCKED.
  */
-router.put('/misc-documents/:documentID', async (req, res) => {
+router.put('/misc-documents/:documentID', rejectIfLocked('miscDocument', 'documentID', getPool), async (req, res) => {
   try {
     const { documentID } = req.params;
-    const updateData = req.body;
+    const updateData = req.body || {};
 
     const pool = await getPool();
+    const request = pool.request();
+    request.input('documentID', sql.Int, documentID);
 
+    // Only known metadata columns; never column names straight from the body
     const updateFields = [];
-    const inputs = {};
-
-    Object.keys(updateData).forEach(key => {
-      if (key !== 'documentID' && key !== 'createdAt' && key !== 'createdBy' && key !== 'filePath') {
-        updateFields.push(`${key} = @${key}`);
-        inputs[key] = updateData[key];
-      }
+    Object.entries(EDITABLE_METADATA).forEach(([key, type]) => {
+      if (!(key in updateData)) return;
+      const value = (key === 'tags' || key === 'relatedDocuments')
+        ? JSON.stringify(updateData[key] ?? [])
+        : updateData[key];
+      request.input(key, type, value);
+      updateFields.push(`${key} = @${key}`);
     });
 
     if (updateFields.length === 0) {
       return res.status(400).json({ message: 'No valid fields to update' });
     }
 
-    updateFields.push('updatedAt = GETDATE()');
-
-    const request = pool.request();
-    request.input('documentID', sql.Int, documentID);
-
-    Object.keys(inputs).forEach(key => {
-      if (key.includes('Date')) {
-        request.input(key, sql.Date, inputs[key]);
-      } else if (key.includes('Size')) {
-        request.input(key, sql.BigInt, inputs[key]);
-      } else if (key.includes('Archived') || key.includes('Count')) {
-        request.input(key, sql.Bit, inputs[key]);
-      } else if (key === 'tags' || key === 'relatedDocuments') {
-        request.input(key, sql.NVarChar(sql.MAX), JSON.stringify(inputs[key]));
-      } else {
-        request.input(key, sql.NVarChar(sql.MAX), inputs[key]);
-      }
-    });
+    request.input('updatedBy', sql.NVarChar(100), getCurrentUser(req).slice(0, 100));
+    updateFields.push('updatedBy = @updatedBy', 'updatedAt = GETDATE()');
 
     const result = await request.query(`
       UPDATE dbo.MiscDocuments 
       SET ${updateFields.join(', ')}
       OUTPUT inserted.*
-      WHERE documentID = @documentID
+      WHERE documentID = @documentID AND ${EDITABLE_SQL} AND ${ACTIVE_SQL}
     `);
 
     if (result.recordset.length === 0) {
-      return res.status(404).json({ message: 'Document not found' });
+      // Submitted or deleted between the lock check and this update
+      return lockedResponse(res, RECORD_TYPES.miscDocument);
     }
 
-    const document = result.recordset[0];
-    if (document.tags) document.tags = JSON.parse(document.tags);
-    if (document.relatedDocuments) document.relatedDocuments = JSON.parse(document.relatedDocuments);
-
-    res.json(document);
+    res.json(publicDocument(parseJsonColumns(result.recordset[0])));
   } catch (error) {
     console.error('Error updating document:', error);
     res.status(500).json({
@@ -570,48 +731,12 @@ router.put('/misc-documents/:documentID', async (req, res) => {
 
 /**
  * DELETE /api/misc-documents/:documentID
- * Delete document
+ * Soft delete with { reason }: the row is marked inactive and the stored file
+ * (blob or disk) is kept. Drafts: any signed-in user who can see the client;
+ * submitted documents: IT Admin / Level 1 only.
  */
-router.delete('/misc-documents/:documentID', async (req, res) => {
-  try {
-    const { documentID } = req.params;
-
-    const pool = await getPool();
-
-    const fileResult = await pool.request()
-      .input('documentID', sql.Int, documentID)
-      .query(`
-        SELECT filePath 
-        FROM dbo.MiscDocuments 
-        WHERE documentID = @documentID
-      `);
-
-    const result = await pool.request()
-      .input('documentID', sql.Int, documentID)
-      .query(`
-        DELETE FROM dbo.MiscDocuments 
-        WHERE documentID = @documentID
-      `);
-
-    if (result.rowsAffected[0] === 0) {
-      return res.status(404).json({ message: 'Document not found' });
-    }
-
-    if (fileResult.recordset.length > 0) {
-      const filePath = fileResult.recordset[0].filePath;
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-      }
-    }
-
-    res.json({ message: 'Document deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting document:', error);
-    res.status(500).json({
-      message: 'Error deleting document',
-      error: error.message
-    });
-  }
-});
+router.delete('/misc-documents/:documentID', (req, res) =>
+  softDeleteRecord({ req, res, recordType: 'miscDocument', id: req.params.documentID, getPool })
+);
 
 module.exports = router;

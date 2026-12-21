@@ -8,6 +8,19 @@ const { clientSiteParam } = require('../middleware/clientSiteAccess');
 router.param('clientID', clientSiteParam); // only clients at the user's sites
 const { body, validationResult } = require('express-validator');
 const ReassessmentService = require('../services/reassessmentService');
+const { getPool } = require('../store/azureSql');
+const { requireUnlockPermission } = require('../middleware/signedFormUnlock');
+const {
+    RECORD_TYPES, wantsSubmit, stripLockFields, lockedResponse, lockView, rejectIfLocked,
+    unlockRecord, softDeleteRecord,
+} = require('../utils/recordLifecycle');
+
+// Re-assessments save as drafts; { submit: true } submits and locks them
+// (and marks them Complete). Locked ones can't be changed until an IT Admin /
+// Level 1 user unlocks them. Deletes are soft and need a reason.
+// See utils/recordLifecycle.js.
+const isLockedError = (error) => error?.code === 'RECORD_LOCKED';
+const sendLocked = (res) => lockedResponse(res, RECORD_TYPES.reassessment);
 
 // ✅ Simple logging helper
 const logUserAction = (action, details) => {
@@ -47,7 +60,7 @@ router.get('/reassessment/:clientID',
                 return res.json({});
             }
 
-            res.json(reassessmentData);
+            res.json(lockView(reassessmentData));
         } catch (error) {
             console.error('Error fetching reassessment data:', error);
             logUserAction('GET_REASSESSMENT_DATA_ERROR', {
@@ -74,7 +87,7 @@ router.get('/reassessment/:clientID/records',
             });
 
             const records = await ReassessmentService.getAllByClientId(clientID);
-            res.json(records);
+            res.json(records.map(lockView));
         } catch (error) {
             console.error('Error fetching reassessment list:', error);
             res.status(500).json({ message: error.message || 'Internal server error' });
@@ -96,20 +109,20 @@ router.post('/reassessment/:clientID/records',
             }
 
             const { clientID } = req.params;
-            const reassessmentData = req.body;
+            const reassessmentData = stripLockFields(req.body);
 
             logUserAction('CREATE_REASSESSMENT_RECORD', {
                 clientID,
                 timestamp: new Date().toISOString()
             });
 
+            // createdBy and the submitter come from the signed-in user (req)
             const newRecord = await ReassessmentService.create({
                 ...reassessmentData,
-                clientID,
-                createdBy: reassessmentData.createdBy || reassessmentData.updatedBy || 'system'
-            });
+                clientID
+            }, req);
 
-            res.status(201).json(newRecord);
+            res.status(201).json(lockView(newRecord));
         } catch (error) {
             console.error('Error creating reassessment record:', error);
             res.status(500).json({ message: error.message || 'Internal server error' });
@@ -117,28 +130,19 @@ router.post('/reassessment/:clientID/records',
     }
 );
 
-// ✅ DELETE /api/reassessment/record/:reassessmentID
-router.delete('/reassessment/record/:reassessmentID',
-    async (req, res) => {
-        try {
-            const { reassessmentID } = req.params;
+// DELETE /api/reassessment/record/:reassessmentID - soft delete, { reason } required.
+// Drafts: any signed-in user; submitted: IT Admin / Level 1 only.
+router.delete('/reassessment/record/:reassessmentID', (req, res) =>
+    softDeleteRecord({ req, res, recordType: 'reassessment', id: req.params.reassessmentID, getPool })
+);
 
-            logUserAction('DELETE_REASSESSMENT_BY_ID', {
-                reassessmentID,
-                timestamp: new Date().toISOString()
-            });
-
-            const deleted = await ReassessmentService.deleteById(reassessmentID);
-            if (!deleted) {
-                return res.status(404).json({ message: 'Reassessment record not found' });
-            }
-
-            res.json({ message: 'Reassessment record deleted successfully', reassessmentID });
-        } catch (error) {
-            console.error('Error deleting reassessment record:', error);
-            res.status(500).json({ message: 'Internal server error' });
-        }
-    }
+// POST /api/reassessment/record/:reassessmentID/unlock - IT Admin / Level 1,
+// { reason } required. Archives the submitted version and returns it to draft.
+router.post('/reassessment/record/:reassessmentID/unlock', requireUnlockPermission('a submitted re-assessment'), (req, res) =>
+    unlockRecord({
+        req, res, recordType: 'reassessment', id: req.params.reassessmentID, getPool,
+        extraSet: "completionStatus = 'In Progress'",
+    })
 );
 
 // ✅ GET /api/reassessment/assessment/:assessmentID
@@ -158,7 +162,7 @@ router.get('/reassessment/assessment/:assessmentID',
                 return res.json({});
             }
 
-            res.json(reassessmentData);
+            res.json(lockView(reassessmentData));
         } catch (error) {
             console.error('Error fetching reassessment by assessment:', error);
             res.json({});
@@ -181,7 +185,7 @@ router.post('/reassessment/:clientID',
             }
 
             const { clientID } = req.params;
-            let reassessmentData = req.body;
+            let reassessmentData = stripLockFields(req.body);
 
             // ✅ Filter out constraint fields if they're empty/null to avoid CHECK constraint errors
             const constraintFields = ['diagDescriptCodeChoice', 'columbiaSRComp', 'reasonForRef', 'suicHomiThou', 'homelessReAssess'];
@@ -201,29 +205,24 @@ router.post('/reassessment/:clientID',
             if (existingRecord && Object.keys(existingRecord).length > 0) {
                 // ✅ If exists, update instead of creating
                 console.log(`Reassessment exists for ${clientID}, updating instead`);
-                const updatedRecord = await ReassessmentService.update(clientID, {
-                    ...reassessmentData,
-                    updatedBy: reassessmentData.updatedBy || "system",
-                    updatedAt: new Date()
-                });
+                const updatedRecord = await ReassessmentService.update(clientID, reassessmentData, req, wantsSubmit(req.body));
                 
-                return res.json(updatedRecord);
+                return res.json(lockView(updatedRecord));
             }
 
             // Create new record
             const newRecord = await ReassessmentService.create({
                 clientID,
-                ...reassessmentData,
-                createdBy: reassessmentData.createdBy || reassessmentData.updatedBy || 'system',
-                createdAt: new Date()
-            });
+                ...reassessmentData
+            }, req);
 
             logUserAction('CREATE_REASSESSMENT_SUCCESS', {
                 reassessmentID: newRecord.reassessmentID
             });
 
-            res.status(201).json(newRecord);
+            res.status(201).json(lockView(newRecord));
         } catch (error) {
+            if (isLockedError(error)) return sendLocked(res);
             console.error('Error creating reassessment record:', error);
             logUserAction('CREATE_REASSESSMENT_ERROR', {
                 error: error.message
@@ -247,18 +246,14 @@ router.put('/reassessment/:clientID',
             }
 
             const { clientID } = req.params;
-            const updateData = req.body;
+            const updateData = stripLockFields(req.body);
 
             logUserAction('UPDATE_REASSESSMENT_RECORD', {
                 clientID,
                 timestamp: new Date().toISOString()
             });
 
-            const updatedRecord = await ReassessmentService.update(clientID, {
-                ...updateData,
-                updatedBy: updateData.updatedBy || 'system',
-                updatedAt: new Date()
-            });
+            const updatedRecord = await ReassessmentService.update(clientID, updateData, req, wantsSubmit(req.body));
 
             if (!updatedRecord) {
                 return res.status(404).json({ message: 'Reassessment record not found' });
@@ -268,8 +263,9 @@ router.put('/reassessment/:clientID',
                 clientID
             });
 
-            res.json(updatedRecord);
+            res.json(lockView(updatedRecord));
         } catch (error) {
+            if (isLockedError(error)) return sendLocked(res);
             console.error('Error updating reassessment record:', error);
             res.status(500).json({ message: 'Internal server error' });
         }
@@ -278,6 +274,7 @@ router.put('/reassessment/:clientID',
 
 // ✅ PUT /api/reassessment/record/:reassessmentID
 router.put('/reassessment/record/:reassessmentID',
+    rejectIfLocked('reassessment', 'reassessmentID', getPool),
     reassessmentValidation,
     async (req, res) => {
         try {
@@ -290,25 +287,22 @@ router.put('/reassessment/record/:reassessmentID',
             }
 
             const { reassessmentID } = req.params;
-            const updateData = req.body;
+            const updateData = stripLockFields(req.body);
 
             logUserAction('UPDATE_REASSESSMENT_BY_ID', {
                 reassessmentID,
                 timestamp: new Date().toISOString()
             });
 
-            const updatedRecord = await ReassessmentService.updateById(reassessmentID, {
-                ...updateData,
-                updatedBy: updateData.updatedBy || 'system',
-                updatedAt: new Date()
-            });
+            const updatedRecord = await ReassessmentService.updateById(reassessmentID, updateData, req, wantsSubmit(req.body));
 
             if (!updatedRecord) {
                 return res.status(404).json({ message: 'Reassessment record not found' });
             }
 
-            res.json(updatedRecord);
+            res.json(lockView(updatedRecord));
         } catch (error) {
+            if (isLockedError(error)) return sendLocked(res);
             console.error('Error updating reassessment record:', error);
             res.status(500).json({ message: 'Internal server error' });
         }
@@ -320,57 +314,43 @@ router.put('/reassessment/:clientID/complete',
     async (req, res) => {
         try {
             const { clientID } = req.params;
-            const completionData = req.body;
 
             logUserAction('COMPLETE_REASSESSMENT', {
                 clientID,
                 timestamp: new Date().toISOString()
             });
 
-            const completedRecord = await ReassessmentService.complete(clientID, {
-                ...completionData,
-                completedBy: completionData.completedBy || completionData.updatedBy || 'system',
-                completedAt: new Date(),
-                completionStatus: 'Complete',
-                completionPercentage: 100
-            });
+            // Complete = submit: saves the latest draft as sent and locks it
+            const completedRecord = await ReassessmentService.complete(clientID, stripLockFields(req.body), req);
 
             if (!completedRecord) {
                 return res.status(404).json({ message: 'Reassessment record not found' });
             }
 
-            res.json(completedRecord);
+            res.json(lockView(completedRecord));
         } catch (error) {
+            if (isLockedError(error)) return sendLocked(res);
             console.error('Error completing reassessment:', error);
             res.status(500).json({ message: 'Internal server error' });
         }
     }
 );
 
-// ✅ DELETE /api/reassessment/:clientID
-router.delete('/reassessment/:clientID', 
-    async (req, res) => {
-        try {
-            const { clientID } = req.params;
-
-            logUserAction('DELETE_REASSESSMENT_RECORD', {
-                clientID,
-                timestamp: new Date().toISOString()
-            });
-
-            const deleted = await ReassessmentService.delete(clientID);
-            
-            if (!deleted) {
-                return res.status(404).json({ message: 'Reassessment record not found' });
-            }
-
-            res.json({ message: 'Reassessment record deleted successfully' });
-        } catch (error) {
-            console.error('Error deleting reassessment record:', error);
-            res.status(500).json({ message: 'Internal server error' });
+// DELETE /api/reassessment/:clientID - soft delete the client's latest
+// re-assessment (the one GET/PUT /reassessment/:clientID work on), same rules
+// as DELETE /reassessment/record/:reassessmentID.
+router.delete('/reassessment/:clientID', async (req, res) => {
+    try {
+        const latest = await ReassessmentService.getByClientId(req.params.clientID);
+        if (!latest) {
+            return res.status(404).json({ message: 'Reassessment record not found' });
         }
+        return softDeleteRecord({ req, res, recordType: 'reassessment', id: latest.reassessmentID, getPool });
+    } catch (error) {
+        console.error('Error deleting reassessment record:', error);
+        res.status(500).json({ message: 'Internal server error' });
     }
-);
+});
 
 // ✅ GET /api/reassessment/all
 router.get('/reassessment/all', 

@@ -4,6 +4,16 @@ const router = express.Router();
 const { clientSiteParam } = require('../middleware/clientSiteAccess');
 router.param('clientID', clientSiteParam); // only clients at the user's sites
 const { connectToAzureSQL } = require('../store/azureSql');
+const { requireUnlockPermission } = require('../middleware/signedFormUnlock');
+const {
+  RECORD_TYPES, ACTIVE_SQL, EDITABLE_SQL, getCurrentUser, bindSubmitInputs, lockedResponse,
+  lockView, rejectIfLocked, unlockRecord, softDeleteRecord,
+} = require('../utils/recordLifecycle');
+
+// Notes save as drafts ("Save Progress"); { submit: true } submits and locks
+// them. Locked notes can't be changed until an IT Admin / Level 1 user
+// unlocks them (POST /idt-case-manager/:idtCMID/unlock). Deletes are soft
+// (active = 0) and need a reason. See utils/recordLifecycle.js.
 
 /**
  * GET /api/idt-case-manager/:clientID
@@ -51,9 +61,15 @@ router.get('/idt-case-manager/:clientID', async (req, res) => {
           createdBy,
           createdAt,
           updatedBy,
-          updatedAt
+          updatedAt,
+          submissionStatus,
+          submittedBy,
+          submittedAt,
+          unlockedBy,
+          unlockedAt,
+          unlockReason
         FROM dbo.IDTCaseManager 
-        WHERE clientID = @clientID
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
         ORDER BY createdAt DESC
         OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
       `);
@@ -77,7 +93,7 @@ router.get('/idt-case-manager/:clientID', async (req, res) => {
     });
 
     console.log(`✅ Found ${result.recordset.length} IDT Case Manager notes`);
-    res.json(result.recordset);
+    res.json(result.recordset.map(lockView));
   } catch (error) {
     console.error('❌ Error fetching IDT Case Manager notes:', error);
     res.status(500).json({ 
@@ -103,7 +119,7 @@ router.get('/idt-case-manager/note/:idtCMID', async (req, res) => {
       .query(`
         SELECT *
         FROM dbo.IDTCaseManager 
-        WHERE idtCMID = @idtCMID
+        WHERE idtCMID = @idtCMID AND ${ACTIVE_SQL}
       `);
     
     if (result.recordset.length === 0) {
@@ -131,8 +147,13 @@ router.get('/idt-case-manager/note/:idtCMID', async (req, res) => {
       }
     }
     
+    // Hide the soft-delete bookkeeping (the reason may hold PHI)
+    delete record.deletedBy;
+    delete record.deletedAt;
+    delete record.deleteReason;
+
     console.log(`✅ IDT Case Manager note found: ${idtCMID}`);
-    res.json(record);
+    res.json(lockView(record));
     
   } catch (error) {
     console.error('❌ Error fetching IDT Case Manager note:', error);
@@ -162,8 +183,9 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
       idtGoals,
       clientPayeeBarriers,
       clientPayeeAssistance,
-      updatedBy
     } = req.body;
+    // Recorded from the signed-in user, never from the request body
+    const updatedBy = getCurrentUser(req);
 
     console.log('📡 Creating new IDT Case Manager note for client:', clientID);
     
@@ -175,7 +197,9 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
     const readinessLevel = calculateReadinessLevel(req.body);
     const supportStrength = calculateSupportStrength(req.body);
 
-    const result = await pool.request()
+    const insertRequest = pool.request();
+    bindSubmitInputs(insertRequest, req);
+    const result = await insertRequest
       .input('clientID', sql.NVarChar(50), clientID)
       .input('idtMemberSituation', sql.NVarChar(sql.MAX), idtMemberSituation || '')
       .input('idtMemberSupport', sql.NVarChar(sql.MAX), idtMemberSupport || '')
@@ -192,7 +216,7 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
       .input('riskLevel', sql.NVarChar(50), riskLevel)
       .input('readinessLevel', sql.NVarChar(50), readinessLevel)
       .input('supportStrength', sql.NVarChar(50), supportStrength)
-      .input('updatedBy', sql.NVarChar(100), updatedBy || 'system')
+      .input('updatedBy', sql.NVarChar(100), updatedBy)
       .query(`
         INSERT INTO dbo.IDTCaseManager (
           clientID, idtMemberSituation, idtMemberSupport, idtIncomeSource,
@@ -200,7 +224,8 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
           clientHighEnd, idtGoals, clientPayeeBarriers, clientPayeeAssistance,
           assessmentScore, riskLevel, readinessLevel, supportStrength,
           lastAssessmentDate, nextFollowUpDate, documentationComplete,
-          createdBy, createdAt, updatedBy, updatedAt
+          createdBy, createdAt, updatedBy, updatedAt,
+          submissionStatus, submittedBy, submittedAt
         )
         OUTPUT INSERTED.*
         VALUES (
@@ -209,7 +234,8 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
           @clientHighEnd, @idtGoals, @clientPayeeBarriers, @clientPayeeAssistance,
           @assessmentScore, @riskLevel, @readinessLevel, @supportStrength,
           GETDATE(), DATEADD(month, 1, GETDATE()), 0,
-          @updatedBy, GETDATE(), @updatedBy, GETDATE()
+          @updatedBy, GETDATE(), @updatedBy, GETDATE(),
+          @submissionStatus, @submittedBy, @submittedAt
         )
       `);
 
@@ -221,7 +247,7 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
     }
 
     console.log('✅ IDT Case Manager note created successfully');
-    res.status(201).json(savedRecord);
+    res.status(201).json(lockView(savedRecord));
   } catch (error) {
     console.error('❌ Error creating IDT Case Manager note:', error);
     res.status(500).json({ 
@@ -235,7 +261,7 @@ router.post('/idt-case-manager/:clientID', async (req, res) => {
  * PUT /api/idt-case-manager/:idtCMID
  * Update specific IDT Case Manager note
  */
-router.put('/idt-case-manager/:idtCMID', async (req, res) => {
+router.put('/idt-case-manager/:idtCMID', rejectIfLocked('idtCaseManager', 'idtCMID', connectToAzureSQL), async (req, res) => {
   try {
     const { idtCMID } = req.params;
     const {
@@ -250,8 +276,9 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
       idtGoals,
       clientPayeeBarriers,
       clientPayeeAssistance,
-      updatedBy
     } = req.body;
+    // Recorded from the signed-in user, never from the request body
+    const updatedBy = getCurrentUser(req);
 
     console.log(`📡 Updating IDT Case Manager note: ${idtCMID}`);
 
@@ -263,7 +290,9 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
     const readinessLevel = calculateReadinessLevel(req.body);
     const supportStrength = calculateSupportStrength(req.body);
 
-    const result = await pool.request()
+    const updateRequest = pool.request();
+    bindSubmitInputs(updateRequest, req);
+    const result = await updateRequest
       .input('idtCMID', sql.Int, idtCMID)
       .input('idtMemberSituation', sql.NVarChar(sql.MAX), idtMemberSituation || '')
       .input('idtMemberSupport', sql.NVarChar(sql.MAX), idtMemberSupport || '')
@@ -280,7 +309,7 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
       .input('riskLevel', sql.NVarChar(50), riskLevel)
       .input('readinessLevel', sql.NVarChar(50), readinessLevel)
       .input('supportStrength', sql.NVarChar(50), supportStrength)
-      .input('updatedBy', sql.NVarChar(100), updatedBy || 'system')
+      .input('updatedBy', sql.NVarChar(100), updatedBy)
       .query(`
         UPDATE dbo.IDTCaseManager 
         SET 
@@ -302,13 +331,17 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
           lastAssessmentDate = GETDATE(),
           nextFollowUpDate = DATEADD(month, 1, GETDATE()),
           updatedBy = @updatedBy,
-          updatedAt = GETDATE()
+          updatedAt = GETDATE(),
+          submissionStatus = @submissionStatus,
+          submittedBy = @submittedBy,
+          submittedAt = @submittedAt
         OUTPUT INSERTED.*
-        WHERE idtCMID = @idtCMID
+        WHERE idtCMID = @idtCMID AND ${EDITABLE_SQL} AND ${ACTIVE_SQL}
       `);
 
     if (result.recordset.length === 0) {
-      return res.status(404).json({ message: 'IDT Case Manager note not found' });
+      // Submitted or deleted between the lock check and this update
+      return lockedResponse(res, RECORD_TYPES.idtCaseManager);
     }
 
     const updatedRecord = result.recordset[0];
@@ -319,7 +352,7 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
     }
 
     console.log('✅ IDT Case Manager note updated successfully');
-    res.json(updatedRecord);
+    res.json(lockView(updatedRecord));
   } catch (error) {
     console.error('❌ Error updating IDT Case Manager note:', error);
     res.status(500).json({ 
@@ -330,37 +363,22 @@ router.put('/idt-case-manager/:idtCMID', async (req, res) => {
 });
 
 /**
- * DELETE /api/idt-case-manager/:idtCMID
- * Delete IDT Case Manager note
+ * POST /api/idt-case-manager/:idtCMID/unlock
+ * IT Admin / Level 1 only, with { reason }. Archives the submitted note and
+ * returns it to draft.
  */
-router.delete('/idt-case-manager/:idtCMID', async (req, res) => {
-  try {
-    const { idtCMID } = req.params;
+router.post('/idt-case-manager/:idtCMID/unlock', requireUnlockPermission('a submitted note'), (req, res) =>
+  unlockRecord({ req, res, recordType: 'idtCaseManager', id: req.params.idtCMID, getPool: connectToAzureSQL })
+);
 
-    console.log(`📡 Deleting IDT Case Manager note: ${idtCMID}`);
-
-    const pool = await connectToAzureSQL();
-    const result = await pool.request()
-      .input('idtCMID', sql.Int, idtCMID)
-      .query(`
-        DELETE FROM dbo.IDTCaseManager 
-        WHERE idtCMID = @idtCMID
-      `);
-
-    if (result.rowsAffected[0] === 0) {
-      return res.status(404).json({ message: 'IDT Case Manager note not found' });
-    }
-
-    console.log('✅ IDT Case Manager note deleted successfully');
-    res.json({ message: 'IDT Case Manager note deleted successfully' });
-  } catch (error) {
-    console.error('❌ Error deleting IDT Case Manager note:', error);
-    res.status(500).json({ 
-      message: 'Error deleting IDT Case Manager note', 
-      error: error.message 
-    });
-  }
-});
+/**
+ * DELETE /api/idt-case-manager/:idtCMID
+ * Soft delete with { reason }: the note is marked inactive and kept. Drafts:
+ * any signed-in user; submitted notes: IT Admin / Level 1 only.
+ */
+router.delete('/idt-case-manager/:idtCMID', (req, res) =>
+  softDeleteRecord({ req, res, recordType: 'idtCaseManager', id: req.params.idtCMID, getPool: connectToAzureSQL })
+);
 
 /**
  * GET /api/idt-case-manager/:clientID/summary
@@ -385,7 +403,7 @@ router.get('/idt-case-manager/:clientID/summary', async (req, res) => {
           lastAssessmentDate,
           nextFollowUpDate,
           documentationComplete,
-          CASE 
+          (CASE 
             WHEN idtMemberSituation IS NOT NULL AND idtMemberSituation != '' THEN 1 ELSE 0 END +
           CASE 
             WHEN idtMemberSupport IS NOT NULL AND idtMemberSupport != '' THEN 1 ELSE 0 END +
@@ -409,7 +427,7 @@ router.get('/idt-case-manager/:clientID/summary', async (req, res) => {
             WHEN clientPayeeAssistance IS NOT NULL AND clientPayeeAssistance != '' THEN 1 ELSE 0 END
           ) * 100.0 / 11 AS completionPercentage
         FROM dbo.IDTCaseManager 
-        WHERE clientID = @clientID
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
         ORDER BY createdAt DESC
       `);
 

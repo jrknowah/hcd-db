@@ -87,11 +87,14 @@ export const createReassessment = createAsyncThunk(
     }
 );
 
+// Soft delete: { reassessmentID, reason }. A reason is required; submitted
+// re-assessments can only be deleted by IT Admin / Level 1.
 export const deleteReassessment = createAsyncThunk(
     'reassessment/deleteReassessment',
-    async (reassessmentID, { rejectWithValue }) => {
+    async (arg, { rejectWithValue }) => {
+        const { reassessmentID, reason } = typeof arg === 'object' && arg !== null ? arg : { reassessmentID: arg };
         try {
-            await axios.delete(`${HCD_API}/api/reassessment/record/${reassessmentID}`);
+            await axios.delete(`${HCD_API}/api/reassessment/record/${reassessmentID}`, { data: { reason } });
             return reassessmentID;
         } catch (error) {
             console.error('Error deleting reassessment:', error);

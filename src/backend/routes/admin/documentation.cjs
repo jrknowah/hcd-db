@@ -197,6 +197,7 @@ const BEHAVIORAL_CHECKS = [
              MAX(COALESCE(CAST(dateLastReAssess AS DATETIME2), createdAt)) AS lastAt,
              SUM(CASE WHEN ISNULL(completionStatus, '') <> 'Complete' THEN 1 ELSE 0 END) AS unfinished
       FROM ReassessmentData
+      WHERE active = 1
       GROUP BY ${CID()}`,
     evaluate: (row, client, ctx) => {
       const every = REASSESS_EVERY_DAYS;

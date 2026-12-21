@@ -3,6 +3,9 @@
 // ====================================================================
 
 const sql = require('mssql');
+const {
+  ACTIVE_SQL, EDITABLE_SQL, isSubmitted, bindSubmitInputs, getCurrentUser,
+} = require('../utils/recordLifecycle');
 
 // Try to load azureSql module
 let getPool;
@@ -14,6 +17,25 @@ try {
   console.error('⚠️ Could not load azureSql module:', err.message);
   throw new Error('azureSql module not found');
 }
+
+// Submit-and-lock (utils/recordLifecycle.js): a re-assessment saves as a
+// draft until it is submitted. Submitting marks it Complete; a draft is never
+// Complete, so "Complete" on the documentation report means submitted.
+// Soft-deleted rows (active = 0) are left out of every read.
+
+// Thrown when a save hits a submitted (locked) re-assessment
+class RecordLockedError extends Error {
+  constructor() {
+    super('Re-assessment is submitted and locked');
+    this.code = 'RECORD_LOCKED';
+  }
+}
+
+const completionFor = (data, submit) => {
+  if (submit) return { status: 'Complete', percentage: 100 };
+  const status = data.completionStatus && data.completionStatus !== 'Complete' ? data.completionStatus : 'In Progress';
+  return { status, percentage: data.completionPercentage || 0 };
+};
 
 // Generate unique reassessment ID
 const generateReassessmentID = (clientID) => {
@@ -90,7 +112,7 @@ const getByClientId = async (clientID) => {
       .query(`
         SELECT TOP 1 * 
         FROM ReassessmentData 
-        WHERE clientID = @clientID 
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
         ORDER BY createdAt DESC
       `);
 
@@ -118,7 +140,7 @@ const getAllByClientId = async (clientID) => {
       .query(`
         SELECT *
         FROM ReassessmentData
-        WHERE clientID = @clientID
+        WHERE clientID = @clientID AND ${ACTIVE_SQL}
         ORDER BY COALESCE(dateLastReAssess, CAST(createdAt AS DATE)) DESC, createdAt DESC
       `);
 
@@ -135,7 +157,7 @@ const getById = async (reassessmentID) => {
 
   const result = await pool.request()
     .input('reassessmentID', sql.VarChar, reassessmentID)
-    .query('SELECT * FROM ReassessmentData WHERE reassessmentID = @reassessmentID');
+    .query(`SELECT * FROM ReassessmentData WHERE reassessmentID = @reassessmentID AND ${ACTIVE_SQL}`);
 
   return result.recordset.length ? parseRow(result.recordset[0]) : null;
 };
@@ -149,7 +171,7 @@ const getByAssessmentId = async (assessmentID) => {
       .input('assessmentID', sql.VarChar, assessmentID)
       .query(`
         SELECT * FROM ReassessmentData 
-        WHERE assessmentID = @assessmentID
+        WHERE assessmentID = @assessmentID AND ${ACTIVE_SQL}
       `);
 
     if (result.recordset.length === 0) {
@@ -164,8 +186,9 @@ const getByAssessmentId = async (assessmentID) => {
   }
 };
 
-// Create new reassessment
-const create = async (reassessmentData) => {
+// Create new reassessment. `req` supplies the signed-in user and the
+// { submit: true } flag.
+const create = async (reassessmentData, req) => {
   try {
     const pool = await getPool();
     await ensureDiagCodeColumn(pool);
@@ -180,8 +203,12 @@ const create = async (reassessmentData) => {
     }
     
     const reassessmentID = generateReassessmentID(clientID);
-    
-    await pool.request()
+    const createdBy = getCurrentUser(req);
+    const insertRequest = pool.request();
+    const submit = bindSubmitInputs(insertRequest, req);
+    const completion = completionFor(reassessmentData, submit);
+
+    await insertRequest
       .input('reassessmentID', sql.VarChar, reassessmentID)
       .input('clientID', sql.VarChar, clientID)
       .input('assessmentID', sql.VarChar, reassessmentData.assessmentID || null)
@@ -214,9 +241,9 @@ const create = async (reassessmentData) => {
       .input('diagDescript', sql.NVarChar, reassessmentData.diagDescript || null)
       .input('diagDescriptCodeChoice', sql.VarChar, reassessmentData.diagDescriptCodeChoice || null)  // ✅ NULL now allowed
       .input('diagDescriptCode', sql.NVarChar, reassessmentData.diagDescriptCode || null)
-      .input('completionStatus', sql.VarChar, reassessmentData.completionStatus || 'In Progress')
-      .input('completionPercentage', sql.Decimal, reassessmentData.completionPercentage || 0)
-      .input('createdBy', sql.VarChar, reassessmentData.createdBy || 'system')
+      .input('completionStatus', sql.VarChar, completion.status)
+      .input('completionPercentage', sql.Decimal, completion.percentage)
+      .input('createdBy', sql.VarChar, createdBy)
       .query(`
         INSERT INTO ReassessmentData (
           reassessmentID, clientID, assessmentID, dateFullAssess, dateLastReAssess,
@@ -225,7 +252,8 @@ const create = async (reassessmentData) => {
           cmOb1, cmOb2, cmOb3, cmOb4, cmOb5, cmOb6, cmOb7, cmOb8, cmOb9, cmOb10, cmOb11, cmObNone,
           cmObvSum, clientStrengthReAssessSummary, clientFormReAssessSummary,
           diagDescript, diagDescriptCodeChoice, diagDescriptCode,
-          completionStatus, completionPercentage, createdBy, createdAt, updatedBy, updatedAt
+          completionStatus, completionPercentage, createdBy, createdAt, updatedBy, updatedAt,
+          submissionStatus, submittedBy, submittedAt
         ) VALUES (
           @reassessmentID, @clientID, @assessmentID, @dateFullAssess, @dateLastReAssess,
           @reassessmentSources, @culturalCons, @physicalChall, @accessIssues,
@@ -233,17 +261,14 @@ const create = async (reassessmentData) => {
           @cmOb1, @cmOb2, @cmOb3, @cmOb4, @cmOb5, @cmOb6, @cmOb7, @cmOb8, @cmOb9, @cmOb10, @cmOb11, @cmObNone,
           @cmObvSum, @clientStrengthReAssessSummary, @clientFormReAssessSummary,
           @diagDescript, @diagDescriptCodeChoice, @diagDescriptCode,
-          @completionStatus, @completionPercentage, @createdBy, GETDATE(), @createdBy, GETDATE()
+          @completionStatus, @completionPercentage, @createdBy, GETDATE(), @createdBy, GETDATE(),
+          @submissionStatus, @submittedBy, @submittedAt
         )
       `);
 
     console.log(`✅ Reassessment created: ${reassessmentID}`);
     
-    return {
-      reassessmentID,
-      ...reassessmentData,
-      createdAt: new Date()
-    };
+    return (await getById(reassessmentID)) || { reassessmentID, clientID };
     
   } catch (error) {
     console.error('Error creating reassessment:', error);
@@ -251,12 +276,17 @@ const create = async (reassessmentData) => {
   }
 };
 
-// Shared UPDATE for a single reassessment row
-const updateRow = async (reassessmentID, updateData) => {
+// Shared UPDATE for a single draft reassessment row. Throws
+// RecordLockedError if the row was submitted (or deleted) meanwhile.
+const updateRow = async (reassessmentID, updateData, req, submit) => {
   const pool = await getPool();
   await ensureDiagCodeColumn(pool);
 
-  await pool.request()
+  const updateRequest = pool.request();
+  bindSubmitInputs(updateRequest, req, submit);
+  const completion = completionFor(updateData, submit);
+
+  const result = await updateRequest
     .input('reassessmentID', sql.VarChar, reassessmentID)
     .input('dateFullAssess', sql.Date, updateData.dateFullAssess || null)
     .input('dateLastReAssess', sql.Date, updateData.dateLastReAssess || null)
@@ -287,9 +317,9 @@ const updateRow = async (reassessmentID, updateData) => {
     .input('diagDescript', sql.NVarChar, updateData.diagDescript || null)
     .input('diagDescriptCodeChoice', sql.VarChar, updateData.diagDescriptCodeChoice || null)  // ✅ NULL now allowed
     .input('diagDescriptCode', sql.NVarChar, updateData.diagDescriptCode || null)
-    .input('completionStatus', sql.VarChar, updateData.completionStatus || 'In Progress')
-    .input('completionPercentage', sql.Decimal, updateData.completionPercentage || 0)
-    .input('updatedBy', sql.VarChar, updateData.updatedBy || 'system')
+    .input('completionStatus', sql.VarChar, completion.status)
+    .input('completionPercentage', sql.Decimal, completion.percentage)
+    .input('updatedBy', sql.VarChar, getCurrentUser(req))
     .query(`
       UPDATE ReassessmentData SET
         dateFullAssess = @dateFullAssess,
@@ -323,21 +353,27 @@ const updateRow = async (reassessmentID, updateData) => {
         diagDescriptCode = @diagDescriptCode,
         completionStatus = @completionStatus,
         completionPercentage = @completionPercentage,
+        submissionStatus = @submissionStatus,
+        submittedBy = @submittedBy,
+        submittedAt = @submittedAt,
         updatedBy = @updatedBy,
         updatedAt = GETDATE()
-      WHERE reassessmentID = @reassessmentID
+      WHERE reassessmentID = @reassessmentID AND ${EDITABLE_SQL} AND ${ACTIVE_SQL}
     `);
+
+  if (!result.rowsAffected?.[0]) throw new RecordLockedError();
 };
 
 // Update the client's most recent reassessment
-const update = async (clientID, updateData) => {
+const update = async (clientID, updateData, req, submit = false) => {
   try {
     console.log(`🔄 Updating reassessment for client: ${clientID}`);
 
     const latest = await getByClientId(clientID);
     if (!latest) return null;
+    if (isSubmitted(latest.submissionStatus)) throw new RecordLockedError();
 
-    await updateRow(latest.reassessmentID, updateData);
+    await updateRow(latest.reassessmentID, updateData, req, submit);
 
     console.log(`✅ Reassessment updated for client ${clientID}`);
     
@@ -350,12 +386,13 @@ const update = async (clientID, updateData) => {
 };
 
 // Update by reassessment ID
-const updateById = async (reassessmentID, updateData) => {
+const updateById = async (reassessmentID, updateData, req, submit = false) => {
   try {
     const existing = await getById(reassessmentID);
     if (!existing) return null;
+    if (isSubmitted(existing.submissionStatus)) throw new RecordLockedError();
 
-    await updateRow(reassessmentID, updateData);
+    await updateRow(reassessmentID, updateData, req, submit);
 
     console.log(`✅ Reassessment updated: ${reassessmentID}`);
     return await getById(reassessmentID);
@@ -366,51 +403,18 @@ const updateById = async (reassessmentID, updateData) => {
   }
 };
 
-// Complete reassessment
-const complete = async (clientID, completionData) => {
+// Complete = submit (lock) the client's most recent reassessment
+const complete = async (clientID, completionData, req) => {
   try {
-    return await update(clientID, {
-      ...completionData,
-      completionStatus: 'Complete',
-      completionPercentage: 100
-    });
+    return await update(clientID, completionData, req, true);
   } catch (error) {
     console.error('Error completing reassessment:', error);
     throw error;
   }
 };
 
-// Delete reassessment
-const deleteReassessment = async (clientID) => {
-  try {
-    const pool = await getPool();
-    
-    await pool.request()
-      .input('clientID', sql.VarChar, clientID)
-      .query('DELETE FROM ReassessmentData WHERE clientID = @clientID');
-    
-    return true;
-  } catch (error) {
-    console.error('Error deleting reassessment:', error);
-    throw error;
-  }
-};
-
-// Delete a single reassessment by ID
-const deleteById = async (reassessmentID) => {
-  try {
-    const pool = await getPool();
-
-    const result = await pool.request()
-      .input('reassessmentID', sql.VarChar, reassessmentID)
-      .query('DELETE FROM ReassessmentData WHERE reassessmentID = @reassessmentID');
-
-    return result.rowsAffected[0] > 0;
-  } catch (error) {
-    console.error('Error deleting reassessment by ID:', error);
-    throw error;
-  }
-};
+// Deletes are soft: routes/reassessment.js uses utils/recordLifecycle.js
+// softDeleteRecord, which keeps the row (active = 0) with who/when/why.
 
 // Get all reassessments
 const getAll = async () => {
@@ -418,7 +422,7 @@ const getAll = async () => {
     const pool = await getPool();
     
     const result = await pool.request()
-      .query('SELECT * FROM ReassessmentData ORDER BY createdAt DESC');
+      .query(`SELECT * FROM ReassessmentData WHERE ${ACTIVE_SQL} ORDER BY createdAt DESC`);
     
     return result.recordset;
   } catch (error) {
@@ -460,9 +464,8 @@ module.exports = {
   update,
   updateById,
   complete,
-  delete: deleteReassessment,
-  deleteById,
   getAll,
   search,
-  generateSummary
+  generateSummary,
+  RecordLockedError
 };

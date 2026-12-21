@@ -1058,7 +1058,7 @@ async function renderSection3(doc, pool, clientID) {
   await fetchDirect('mhProviders',         'MentalHealthProviders',         'createdAt DESC');
   // Removed (inactive) Section 3 rows stay in the database for the record but
   // are not part of the client's current chart.
-  for (const key of ['hospitalizations', 'medications', 'mhProviders']) {
+  for (const key of ['hospitalizations', 'medications', 'mhProviders', 'reassessment']) {
     if (Array.isArray(fetched[key])) {
       fetched[key] = fetched[key].filter(row => row.active !== false && row.active !== 0);
     }
@@ -2243,7 +2243,7 @@ async function renderSection6(doc, pool, clientID) {
   try {
     const r = await pool.request()
       .input('clientID', sql.NVarChar, clientID)
-      .query('SELECT TOP 1 * FROM dbo.IDTCaseManager WHERE clientID = @clientID ORDER BY createdAt DESC');
+      .query('SELECT TOP 1 * FROM dbo.IDTCaseManager WHERE clientID = @clientID AND active = 1 ORDER BY createdAt DESC');
     const cm = r.recordset[0];
     drawSubHeader(doc, 'IDT Case Manager Assessment');
     if (cm) {
