@@ -4,6 +4,12 @@ const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
 const { logUserAction } = require('../config/logAction');
 const { requireSignedFormUnlock, canUnlockSignedForms } = require('../middleware/signedFormUnlock');
+const { templateVersionFor } = require('../config/formTemplates');
+const {
+  isConsentForm, computeConsentDates, getClientConsentStatuses, REVOCATION_METHODS,
+} = require('../utils/consentStatus');
+const { todayAtSites } = require('../utils/clientStatus');
+const { auditAction } = require('../utils/section4Lock');
 
 const router = express.Router();
 const { clientSiteParam } = require('../middleware/clientSiteAccess');
@@ -305,6 +311,31 @@ function clearSignatureFields(formType, data) {
   return cleared;
 }
 
+/**
+ * Columns stamped when a form is signed: the wording version the client
+ * signed and, for consents, when it takes effect and expires
+ * (utils/consentStatus.js). All NULL while the form is unsigned.
+ */
+function signingStamp(formType, formData, isComplete, completedAt) {
+  if (!isComplete) {
+    return { templateVersion: null, consentEffectiveDate: null, consentExpirationDate: null };
+  }
+  const { effectiveDate, expirationDate } = computeConsentDates(formType, formData, completedAt);
+  return {
+    templateVersion:       templateVersionFor(formType),
+    consentEffectiveDate:  effectiveDate,
+    consentExpirationDate: expirationDate,
+  };
+}
+
+// 'YYYY-MM-DD' -> Date at UTC midnight, for sql.Date parameters
+const ymdToDate = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`) : null);
+
+const addStampInputs = (request, stamp) => request
+  .input('templateVersion',       sql.NVarChar(20), stamp.templateVersion)
+  .input('consentEffectiveDate',  sql.Date,         ymdToDate(stamp.consentEffectiveDate))
+  .input('consentExpirationDate', sql.Date,         ymdToDate(stamp.consentExpirationDate));
+
 // ============================================================================
 // ROUTES
 // ============================================================================
@@ -531,7 +562,8 @@ router.post('/:clientID/form/:formType', async (req, res) => {
 
     if (isNew) {
       // ── INSERT ─────────────────────────────────────────────────────────────
-      await pool.request()
+      const stamp = signingStamp(formType, req.body, isComplete, now);
+      await addStampInputs(pool.request(), stamp)
         .input('clientID',             sql.NVarChar(50),         clientID)
         .input('formType',             sql.NVarChar(50),         formType)
         .input('formData',             sql.NVarChar(sql.MAX),    formDataJson)
@@ -549,11 +581,13 @@ router.post('/:clientID/form/:formType', async (req, res) => {
             (clientID, formType, formData, checkboxData, signature,
              completionPercentage, status, priority,
              completedBy, completedAt,
+             templateVersion, consentEffectiveDate, consentExpirationDate,
              createdBy, updatedBy, createdAt, updatedAt)
           VALUES
             (@clientID, @formType, @formData, @checkboxData, @signature,
              @completionPercentage, @status, @priority,
              @completedBy, @completedAt,
+             @templateVersion, @consentEffectiveDate, @consentExpirationDate,
              @createdBy, @updatedBy, GETDATE(), GETDATE())
         `);
 
@@ -567,8 +601,9 @@ router.post('/:clientID/form/:formType', async (req, res) => {
       const nowCompleted   = isComplete;
       const completedBy    = nowCompleted ? (prev.completedBy || currentUser) : prev.completedBy;
       const completedAt    = nowCompleted ? (prev.completedAt || now)         : prev.completedAt;
+      const stamp          = signingStamp(formType, req.body, nowCompleted, completedAt);
 
-      await pool.request()
+      await addStampInputs(pool.request(), stamp)
         .input('clientID',             sql.NVarChar(50),         clientID)
         .input('formType',             sql.NVarChar(50),         formType)
         .input('formData',             sql.NVarChar(sql.MAX),    formDataJson)
@@ -591,7 +626,10 @@ router.post('/:clientID/form/:formType', async (req, res) => {
               updatedBy            = @updatedBy,
               updatedAt            = GETDATE(),
               completedBy          = @completedBy,
-              completedAt          = @completedAt
+              completedAt          = @completedAt,
+              templateVersion       = @templateVersion,
+              consentEffectiveDate  = @consentEffectiveDate,
+              consentExpirationDate = @consentExpirationDate
           WHERE clientID = @clientID AND formType = @formType
         `);
 
@@ -677,6 +715,8 @@ router.get('/:clientID/form/:formType', async (req, res) => {
       unlockedBy:          form.unlockedBy   || null,
       unlockedAt:          form.unlockedAt   || null,
       unlockReason:        form.unlockReason || null,
+      // Wording version the client signed (NULL for rows signed before versions)
+      templateVersion:     form.templateVersion || null,
     });
     
   } catch (err) {
@@ -846,8 +886,9 @@ router.post('/:clientID/forms/bulk', async (req, res) => {
         if (prev) {
           const completedBy = isComplete ? (prev.completedBy || currentUser) : prev.completedBy;
           const completedAt = isComplete ? (prev.completedAt || now)         : prev.completedAt;
+          const stamp       = signingStamp(formType, rest, isComplete, completedAt);
 
-          await transaction.request()
+          await addStampInputs(transaction.request(), stamp)
             .input('clientID',             sql.NVarChar(50),      clientID)
             .input('formType',             sql.NVarChar(50),      formType)
             .input('formData',             sql.NVarChar(sql.MAX), formDataJson)
@@ -870,11 +911,14 @@ router.post('/:clientID/forms/bulk', async (req, res) => {
                   updatedBy            = @updatedBy,
                   updatedAt            = GETDATE(),
                   completedBy          = @completedBy,
-                  completedAt          = @completedAt
+                  completedAt          = @completedAt,
+                  templateVersion       = @templateVersion,
+                  consentEffectiveDate  = @consentEffectiveDate,
+                  consentExpirationDate = @consentExpirationDate
               WHERE clientID = @clientID AND formType = @formType
             `);
         } else {
-          await transaction.request()
+          await addStampInputs(transaction.request(), signingStamp(formType, rest, isComplete, now))
             .input('clientID',             sql.NVarChar(50),      clientID)
             .input('formType',             sql.NVarChar(50),      formType)
             .input('formData',             sql.NVarChar(sql.MAX), formDataJson)
@@ -892,11 +936,13 @@ router.post('/:clientID/forms/bulk', async (req, res) => {
                 (clientID, formType, formData, checkboxData, signature,
                  completionPercentage, status, priority,
                  completedBy, completedAt,
+                 templateVersion, consentEffectiveDate, consentExpirationDate,
                  createdBy, updatedBy, createdAt, updatedAt)
               VALUES
                 (@clientID, @formType, @formData, @checkboxData, @signature,
                  @completionPercentage, @status, @priority,
                  @completedBy, @completedAt,
+                 @templateVersion, @consentEffectiveDate, @consentExpirationDate,
                  @createdBy, @updatedBy, GETDATE(), GETDATE())
             `);
         }
@@ -1082,7 +1128,7 @@ router.post('/:clientID/form/:formType/unlock', requireSignedFormUnlock, async (
         .input('formType', sql.NVarChar(50), formType)
         .query(`
           SELECT formID, formData, checkboxData, signature, status, completionPercentage,
-                 completedBy, completedAt, submissionID
+                 completedBy, completedAt, submissionID, templateVersion
           FROM AuthorizationForms WITH (UPDLOCK, HOLDLOCK)
           WHERE clientID = @clientID AND formType = @formType
         `);
@@ -1113,14 +1159,15 @@ router.post('/:clientID/form/:formType/unlock', requireSignedFormUnlock, async (
         .input('archivedBy',           sql.NVarChar(100),     currentUser)
         .input('archivedAt',           sql.DateTime2,         now)
         .input('unlockReason',         sql.NVarChar(500),     reason)
+        .input('templateVersion',      sql.NVarChar(20),      form.templateVersion || null)
         .query(`
           INSERT INTO AuthorizationFormVersions
             (formID, clientID, formType, formData, checkboxData, signature, status,
-             completionPercentage, completedBy, completedAt, submissionID,
+             completionPercentage, completedBy, completedAt, submissionID, templateVersion,
              archivedReason, archivedBy, archivedAt, unlockReason)
           VALUES
             (@formID, @clientID, @formType, @formData, @checkboxData, @signature, @status,
-             @completionPercentage, @completedBy, @completedAt, @submissionID,
+             @completionPercentage, @completedBy, @completedAt, @submissionID, @templateVersion,
              'unlock', @archivedBy, @archivedAt, @unlockReason)
         `);
 
@@ -1141,6 +1188,9 @@ router.post('/:clientID/form/:formType/unlock', requireSignedFormUnlock, async (
               formData     = @formData,
               completedBy  = NULL,
               completedAt  = NULL,
+              templateVersion       = NULL,
+              consentEffectiveDate  = NULL,
+              consentExpirationDate = NULL,
               unlockedBy   = @updatedBy,
               unlockedAt   = @unlockedAt,
               unlockReason = @unlockReason,
@@ -1184,6 +1234,168 @@ router.post('/:clientID/form/:formType/unlock', requireSignedFormUnlock, async (
   } catch (err) {
     console.error('Form unlock error:', err.message);
     res.status(500).json({ message: 'Error unlocking form' });
+  }
+});
+
+// ============================================================================
+// CONSENTS: expiration and revocation (utils/consentStatus.js)
+// ============================================================================
+
+/**
+ * GET /:clientID/consents
+ * The client's signed consents with their effective / expiration dates and
+ * status: active, expiring (within 30 days), expired or revoked.
+ */
+router.get('/:clientID/consents', async (req, res) => {
+  const { clientID } = req.params;
+  try {
+    const pool = await getPool();
+    const consents = await getClientConsentStatuses(pool, clientID);
+    logUserAction(getCurrentUser(req), 'GET', 'ConsentStatus');
+    res.json({ clientID, today: todayAtSites(), consents });
+  } catch (err) {
+    console.error('Error fetching consent statuses:', err.message);
+    res.status(500).json({ message: 'Error fetching consent statuses' });
+  }
+});
+
+/**
+ * POST /:clientID/form/:formType/revoke
+ * Record that the client revoked a signed consent.
+ * Body: { revokedDate: 'YYYY-MM-DD' (default today), method: 'written'|'verbal', reason? }
+ * Writes an append-only dbo.ConsentRevocations row and a dbo.AuditLog row in
+ * one transaction. The signed form itself is kept unchanged; nothing is deleted.
+ */
+router.post('/:clientID/form/:formType/revoke', async (req, res) => {
+  const { clientID, formType } = req.params;
+  const body = req.body || {};
+
+  if (!isConsentForm(formType)) {
+    return res.status(400).json({ message: `${formType} is not a consent that can be revoked` });
+  }
+
+  const method = typeof body.method === 'string' ? body.method.trim().toLowerCase() : '';
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  const today = todayAtSites();
+  const revokedDate = body.revokedDate == null || body.revokedDate === '' ? today : String(body.revokedDate);
+
+  const errors = {};
+  if (!REVOCATION_METHODS.includes(method)) {
+    errors.method = `Method must be one of: ${REVOCATION_METHODS.join(', ')}`;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(revokedDate)
+      || Object.keys(validateDateFormat(revokedDate, 'revokedDate')).length) {
+    errors.revokedDate = 'Revocation date must be a valid date (YYYY-MM-DD)';
+  } else if (revokedDate > today) {
+    errors.revokedDate = 'Revocation date cannot be in the future';
+  }
+  if (reason.length > 500) {
+    errors.reason = 'Reason must be 500 characters or fewer';
+  }
+  if (Object.keys(errors).length) {
+    return res.status(422).json({ message: 'Validation failed', errors });
+  }
+
+  const currentUser = getCurrentUser(req);
+  const now = new Date();
+
+  try {
+    const pool = await getPool();
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
+
+    let form;
+    try {
+      const existing = await transaction.request()
+        .input('clientID', sql.NVarChar(50), clientID)
+        .input('formType', sql.NVarChar(50), formType)
+        .query(`
+          SELECT formID, status, completedAt
+          FROM AuthorizationForms WITH (UPDLOCK, HOLDLOCK)
+          WHERE clientID = @clientID AND formType = @formType
+        `);
+      form = existing.recordset[0];
+
+      if (!form || !isLockedStatus(form.status) || !form.completedAt) {
+        await transaction.rollback();
+        return res.status(409).json({ code: 'CONSENT_NOT_SIGNED', message: 'Only a signed consent can be revoked' });
+      }
+
+      const already = await transaction.request()
+        .input('formID', sql.Int, form.formID)
+        .query(`
+          SELECT TOP 1 cr.revocationID
+          FROM dbo.ConsentRevocations cr
+          JOIN dbo.AuthorizationForms f ON f.formID = cr.formID AND cr.signedAt = f.completedAt
+          WHERE cr.formID = @formID
+        `);
+      if (already.recordset.length) {
+        await transaction.rollback();
+        return res.status(409).json({ code: 'CONSENT_ALREADY_REVOKED', message: 'This consent has already been revoked' });
+      }
+
+      if (revokedDate < todayAtSites(form.completedAt)) {
+        await transaction.rollback();
+        return res.status(422).json({
+          message: 'Validation failed',
+          errors: { revokedDate: 'Revocation date cannot be before the consent was signed' },
+        });
+      }
+
+      // signedAt is copied in SQL so it matches completedAt exactly
+      await transaction.request()
+        .input('formID',         sql.Int,           form.formID)
+        .input('clientID',       sql.NVarChar(50),  clientID)
+        .input('formType',       sql.NVarChar(50),  formType)
+        .input('revokedDate',    sql.Date,          ymdToDate(revokedDate))
+        .input('method',         sql.NVarChar(20),  method)
+        .input('reason',         sql.NVarChar(500), reason || null)
+        .input('recordedBy',     sql.NVarChar(100), currentUser)
+        .input('recordedByName', sql.NVarChar(255), req.user?.name || null)
+        .input('recordedAt',     sql.DateTime2,     now)
+        .query(`
+          INSERT INTO dbo.ConsentRevocations
+            (formID, clientID, formType, signedAt, revokedDate, method, reason,
+             recordedBy, recordedByName, recordedAt)
+          SELECT @formID, @clientID, @formType, f.completedAt, @revokedDate, @method, @reason,
+                 @recordedBy, @recordedByName, @recordedAt
+          FROM AuthorizationForms f
+          WHERE f.formID = @formID
+        `);
+
+      // The reason is free text that may contain PHI: it stays in
+      // ConsentRevocations and is never written to the audit log.
+      await auditAction(transaction, {
+        action:    'REVOKE_CONSENT',
+        req,
+        tableName: 'ConsentRevocations',
+        recordID:  `${clientID}:${formType}`,
+        clientID,
+        details:   { formType, formID: form.formID, revokedDate, method },
+        timestamp: now,
+      });
+
+      await transaction.commit();
+    } catch (err) {
+      await transaction.rollback().catch(() => {});
+      throw err;
+    }
+
+    logUserAction(currentUser, 'REVOKE', 'Consent');
+
+    res.status(201).json({
+      message:     'Consent revoked',
+      clientID,
+      formType,
+      formID:      form.formID,
+      revokedDate,
+      method,
+      recordedBy:  currentUser,
+      recordedAt:  now.toISOString(),
+    });
+  } catch (err) {
+    console.error('Consent revocation error:', err.message);
+    res.status(500).json({ message: 'Error recording the revocation' });
   }
 });
 
