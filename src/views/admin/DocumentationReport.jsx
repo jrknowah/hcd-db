@@ -1,8 +1,9 @@
 // src/views/admin/DocumentationReport.jsx
-// Admin > Behavioral Health (Sections 1-4) and Admin > Nursing (Section 5).
+// Admin > Behavioral Health (Sections 1-4, plus the Section 6 case manager IDT
+// note) and Admin > Nursing (Section 5).
 // One row per active client, one column per required document, showing what
 // is missing, unfinished (drafts / unsigned / not Complete) or out of date.
-// The rules and thresholds live in the backend (routes/admin/documentation.cjs);
+// The rules and thresholds live in the backend (services/documentationDeadlines.cjs);
 // this page only displays what it returns.
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';

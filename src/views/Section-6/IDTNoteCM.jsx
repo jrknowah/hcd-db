@@ -56,6 +56,7 @@ import {
   clearSaveSuccess
 } from "../../backend/store/slices/idtNoteCmSlice";
 import logUserAction from "../../backend/config/logAction";
+import IdtDueNotice from "../../components/shared/IdtDueNotice";
 
 const EDUCATION_LEVELS = [
   'No Formal Education',
@@ -258,6 +259,13 @@ const IDTNoteCM = ({ clientID }) => {
       note.clientHighEnd?.toLowerCase().includes(searchLower)
     );
   }) || [];
+
+  // The case manager IDT note is one record per client that is kept up to
+  // date by editing it, so its last update is when the last IDT happened
+  // (same rule as the Behavioral Health documentation report).
+  const idtActivity = (notes || []).map(n => ({
+    createdAt: n.updatedAt && new Date(n.updatedAt) > new Date(n.createdAt) ? n.updatedAt : n.createdAt,
+  }));
 
   // Format date
   const formatDate = (dateString) => {
@@ -473,6 +481,8 @@ const IDTNoteCM = ({ clientID }) => {
             Add New Note
           </Button>
         </Box>
+
+        {clientID && !loading && <IdtDueNotice notes={idtActivity} label="Case Manager" />}
 
         {/* Success/Error Alerts */}
         {saveSuccess && (

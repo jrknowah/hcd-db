@@ -37,7 +37,7 @@ const SIGNED_FORM_STATUSES = ['completed', 'submitted', 'approved'];
 const INTAKE_DUE_DAYS = 3;         // Sections 1-3 due within 72 hours of the admit date
 const REASSESS_EVERY_DAYS = 365;   // Section 3 re-assessment annually after admission
 const CARE_PLAN_REVIEW_DAYS = 90;  // Section 4 care plan updated every 90 days
-const IDT_EVERY_DAYS = 90;         // Section 5 nursing / provider IDT notes every 90 days
+const IDT_EVERY_DAYS = 90;         // Section 5 nursing / provider and Section 6 case manager IDT notes every 90 days
 
 // clientIDs are stored as different types (and sometimes padded) across tables
 const CID = (col = 'clientID') => `LTRIM(RTRIM(CAST(${col} AS NVARCHAR(50))))`;
@@ -280,6 +280,19 @@ const BEHAVIORAL_CHECKS = [
       return { status: 'ok', detail: `${lastWeek} notes last week, ${row.thisWeek} this week`, lastAt };
     },
   },
+  {
+    key: 'caseManagerIdt',
+    section: 6,
+    label: 'Case Manager IDT Note',
+    rule: 'A case manager IDT note at least every 90 days (first one within 90 days of admission). The note is kept up to date by editing it, so its last update counts.',
+    // One note per client (clientID is UNIQUE in dbo.IDTCaseManager); there
+    // are no drafts, so the last create or update is what counts.
+    sql: () => `
+      SELECT ${CID()} AS clientID, COUNT(*) AS total, ${LAST_AT()} AS lastAt
+      FROM dbo.IDTCaseManager
+      GROUP BY ${CID()}`,
+    evaluate: recordCheck({ graceDays: IDT_EVERY_DAYS, staleDays: IDT_EVERY_DAYS, draftLabel: 'note' }),
+  },
 ];
 
 function assessmentCheck(graceDays) {
@@ -400,7 +413,7 @@ const NURSING_CHECKS = [
 ];
 
 const AREAS = {
-  behavioral: { label: 'Behavioral Health (Sections 1–4)', checks: BEHAVIORAL_CHECKS },
+  behavioral: { label: 'Behavioral Health (Sections 1–4 and 6)', checks: BEHAVIORAL_CHECKS },
   nursing: { label: 'Nursing (Section 5)', checks: NURSING_CHECKS },
 };
 
