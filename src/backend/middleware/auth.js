@@ -32,6 +32,9 @@ function getKey(header, callback) {
 
 // Authentication middleware
 const authMiddleware = async (req, res, next) => {
+  // Already verified earlier in this request (middleware/apiAuthGate.js)
+  if (req.user) return next();
+
   try {
     const authHeader = req.headers.authorization;
 

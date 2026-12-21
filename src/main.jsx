@@ -2,6 +2,10 @@
 import React, { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 
+// Send the sign-in token with every backend API call (before any slice runs)
+import { installApiAuth } from './utils/installApiAuth';
+installApiAuth();
+
 // Add Buffer polyfill for Azure Blob Storage SDK
 import { Buffer } from 'buffer';
 window.Buffer = Buffer;

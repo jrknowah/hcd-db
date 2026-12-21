@@ -5,6 +5,8 @@ const fs = require('fs');
 const { stayFileScope, blobInScope } = require('../utils/stayFiles');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 
 const STORAGE_ACCOUNT = process.env.AZURE_STORAGE_ACCOUNT;

@@ -5,6 +5,8 @@ const { getPool } = require('../store/azureSql');
 const { logUserAction } = require('../config/logAction');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 // Valid form types
 const VALID_FORM_TYPES = [

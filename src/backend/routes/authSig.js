@@ -6,6 +6,8 @@ const { logUserAction } = require('../config/logAction');
 const { requireSignedFormUnlock, canUnlockSignedForms } = require('../middleware/signedFormUnlock');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 // A form is locked once signed. Only an IT Admin / Level 1 unlock (which
 // archives the signed version and clears the signature) re-opens it.

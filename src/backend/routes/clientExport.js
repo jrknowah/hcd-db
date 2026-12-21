@@ -13,6 +13,8 @@
 
 const express = require('express');
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 const PDFDocument = require('pdfkit');
 const sql = require('mssql');
 const { getPool } = require('../store/azureSql');

@@ -166,6 +166,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// Every /api route below needs a signed-in user (health checks and the
+// /api/auth endpoints excepted), and a clientID in the query or JSON body must
+// be at one of the user's sites. ':clientID' URL parameters are checked by each
+// router (router.param in the route files). See middleware/apiAuthGate.js and
+// middleware/clientSiteAccess.js.
+app.use('/api', require('./middleware/apiAuthGate.js').createApiAuthGate(authMiddleware));
+app.use('/api', require('./middleware/clientSiteAccess.js').clientSiteFromRequest);
+
 // A readmitted client's previous stays ('<clientID>~<n>') are read-only
 app.use('/api', require('./middleware/priorStayReadOnly.js'));
 

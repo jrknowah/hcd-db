@@ -13,6 +13,8 @@ const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 // Mirrors sanitizeSegment() in routes/files.js (blob folder for a clientID)
 const sanitizeSegment = (s) => String(s || '').replace(/[^\w\- ]+/g, '_').trim().replace(/\s+/g, '_');

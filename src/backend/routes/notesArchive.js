@@ -2,6 +2,8 @@
 // Mounted at /api/note-archive in server.cjs, so routes here are relative.
 const express = require('express');
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 const multer = require('multer');
 const { BlobServiceClient } = require('@azure/storage-blob');
 const { DefaultAzureCredential } = require('@azure/identity');
