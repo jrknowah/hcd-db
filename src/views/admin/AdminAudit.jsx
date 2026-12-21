@@ -30,6 +30,7 @@ import {
   Tooltip,
   CircularProgress,
   Alert,
+  Link,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
@@ -61,6 +62,12 @@ const COLUMNS = [
   { id: 'clientId', field: 'ClientID', label: 'Client ID', sortable: true },
 ];
 
+// Admin > Audit?clientID=<id> opens the trail already filtered to one client
+function clientIDFromUrl() {
+  if (typeof window === 'undefined') return '';
+  return (new URLSearchParams(window.location.search).get('clientID') || '').trim();
+}
+
 // Viewer's local time with the zone named, e.g. "Oct 4, 2026, 3:12 PM PDT"
 function formatTimestamp(value) {
   if (!value) return '—';
@@ -87,8 +94,8 @@ export default function AdminAudit() {
     userIDs: [],
   });
 
-  const [filters, setFilters] = useState(initialFilters);
-  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(() => ({ ...initialFilters, clientID: clientIDFromUrl() }));
+  const [appliedFilters, setAppliedFilters] = useState(() => ({ ...initialFilters, clientID: clientIDFromUrl() }));
 
   const [selectedEntry, setSelectedEntry] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -177,6 +184,13 @@ export default function AdminAudit() {
   const handleClearFilters = () => {
     setFilters(initialFilters);
     setAppliedFilters(initialFilters);
+    setPage(0);
+  };
+
+  // "By client": who viewed or changed this client's chart
+  const filterByClient = (clientID) => {
+    setFilters((f) => ({ ...f, clientID }));
+    setAppliedFilters((f) => ({ ...f, clientID }));
     setPage(0);
   };
 
@@ -337,7 +351,9 @@ export default function AdminAudit() {
           <Grid item xs={12} sm={6} md={2}>
             <TextField
               fullWidth size="small" label="Client ID"
+              helperText="Includes previous stays"
               value={filters.clientID} onChange={handleFilterChange('clientID')}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleApplyFilters(); }}
             />
           </Grid>
           <Grid item xs={12} sm={6} md={2}>
@@ -378,6 +394,17 @@ export default function AdminAudit() {
           </Grid>
         </Grid>
       </Paper>
+
+      {appliedFilters.clientID && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={<Button color="inherit" size="small" onClick={() => filterByClient('')}>Show all clients</Button>}
+        >
+          Showing who viewed or changed client {appliedFilters.clientID}&apos;s chart, including
+          previous stays.
+        </Alert>
+      )}
 
       <Paper>
         <TableContainer>
@@ -441,7 +468,19 @@ export default function AdminAudit() {
                   </TableCell>
                   <TableCell>{row.ResourceType || '—'}</TableCell>
                   <TableCell>{row.ResourceID || '—'}</TableCell>
-                  <TableCell>{row.ClientID || '—'}</TableCell>
+                  <TableCell>
+                    {row.ClientID ? (
+                      <Tooltip title="Show all access to this client" describeChild>
+                        <Link
+                          component="button"
+                          variant="body2"
+                          onClick={() => filterByClient(row.ClientID)}
+                        >
+                          {row.ClientID}
+                        </Link>
+                      </Tooltip>
+                    ) : '—'}
+                  </TableCell>
                   <TableCell>
                     <Chip
                       size="small"

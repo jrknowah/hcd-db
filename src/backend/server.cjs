@@ -174,6 +174,10 @@ app.use((req, res, next) => {
 app.use('/api', require('./middleware/apiAuthGate.js').createApiAuthGate(authMiddleware));
 app.use('/api', require('./middleware/clientSiteAccess.js').clientSiteFromRequest);
 
+// Who viewed or changed which client's chart: one dbo.AuditLog row per
+// client-data request, written after the response (middleware/accessAudit.js)
+app.use('/api', require('./middleware/accessAudit.js').createAccessAudit());
+
 // A readmitted client's previous stays ('<clientID>~<n>') are read-only
 app.use('/api', require('./middleware/priorStayReadOnly.js'));
 
