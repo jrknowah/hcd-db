@@ -49,6 +49,7 @@ import {
     clientReleasePurposeList,
     clientReleasePHTList
 } from "../../data/arrayList";
+import { ORG_NAME } from '../../context/config';
 
 // Stepper steps
 const stepperSteps = [
@@ -396,7 +397,7 @@ const ConsentPhoto = forwardRef(({ clientID: propClientID }, ref) => {
                             <StepLabel>Content Authorization</StepLabel>
                             <StepContent>
                                 <Typography variant="body1" sx={{ mb: 2 }}>
-                                    I authorize <strong>Holliday's Helping Hands</strong> to release and publish my:
+                                    I authorize <strong>{ORG_NAME}</strong> to release and publish my:
                                 </Typography>
                                 
                                 <Autocomplete

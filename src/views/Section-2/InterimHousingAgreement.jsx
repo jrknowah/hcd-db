@@ -54,6 +54,7 @@ import {
   selectSaveSuccess,
   selectUnsavedChanges
 } from '../../backend/store/slices/authSigSlice';
+import { ORG_NAME } from '../../context/config';
 
 // ✅ MAIN COMPONENT WITH FORWARDREF
 const InterimHousingAgreement = forwardRef(({ 
@@ -433,7 +434,7 @@ const InterimHousingAgreement = forwardRef(({
             Program Commitment & Support
           </Typography>
           <Typography variant="body1" paragraph>
-            Holliday's Helping Hands makes every effort to assist participants to remain in the 
+            {ORG_NAME} makes every effort to assist participants to remain in the 
             Interim Housing Program (IHP). However, the reasons below may result in immediate termination:
           </Typography>
         </Box>
