@@ -21,6 +21,7 @@ const express = require('express');
 const sql = require('mssql');
 const { getPool } = require('../../store/azureSql.js');
 const { buildCsv, buildXlsx, buildPdf, humanizeColumn } = require('./analyticsExport.cjs');
+const { MISSING_RESPONSES } = require('../../utils/hmisDataStandards');
 
 const router = express.Router();
 
@@ -129,6 +130,16 @@ function demographicReport(label, column, header, description) {
     bind: rangeParams,
   };
 }
+
+// Clients served in range with their HUD 3.04 Race and Ethnicity (for the demographic reports).
+const RACE_ETHNICITY_SERVED = `
+  served AS (
+    SELECT DISTINCT s.clientID, c.clientRaceEthnicity AS raceEthnicity
+    FROM stays s
+    JOIN Clients c ON CAST(c.clientID AS NVARCHAR(50)) = s.clientID
+    WHERE ${SERVED_IN_RANGE.replace(/admitDate/g, 's.admitDate').replace(/dischargeDate/g, 's.dischargeDate')}
+  )`;
+const HMIS_MISSING_SQL = MISSING_RESPONSES.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
 
 // Stay length → HUD-style buckets. `days` is a SQL expression.
 const losBucket = (days) => `
@@ -336,8 +347,54 @@ const REPORTS = {
   },
 
   demographics_gender: demographicReport('Gender', 'clientGender', 'Gender'),
-  demographics_race: demographicReport('Race', 'clientRace', 'Race'),
-  demographics_ethnicity: demographicReport('Ethnicity', 'clientEthnicity', 'Ethnicity'),
+  // HUD 3.04 Race and Ethnicity (multi-select). Clients.clientRaceEthnicity holds the
+  // selections joined with '|' (store/dbScripts/hmisDemographics.sql, which also filled
+  // it from the old clientRace / clientEthnicity columns; those are kept but not reported).
+  demographics_race: {
+    label: 'Race and Ethnicity',
+    category: 'Demographics',
+    description:
+      'Clients served in the date range, by HUD Race and Ethnicity. A client who selected more than one is counted under each, so rows add up to more than the clients served.',
+    sql: () => `
+      WITH ${STAYS_CTE},
+      ${RACE_ETHNICITY_SERVED}
+      SELECT ${blank('v.value', 'Not recorded')} AS raceAndEthnicity,
+             COUNT(DISTINCT s.clientID)          AS clientCount
+      FROM served s
+      OUTER APPLY STRING_SPLIT(ISNULL(s.raceEthnicity, ''), '|') v
+      GROUP BY ${blank('v.value', 'Not recorded')}
+      ORDER BY clientCount DESC
+    `,
+    bind: rangeParams,
+  },
+  demographics_ethnicity: {
+    label: 'Hispanic/Latina/o',
+    category: 'Demographics',
+    description:
+      'Clients served in the date range who selected Hispanic/Latina/o in Race and Ethnicity (alone or with another race), and those who did not.',
+    sql: () => `
+      WITH ${STAYS_CTE},
+      ${RACE_ETHNICITY_SERVED}
+      SELECT
+        CASE
+          WHEN NULLIF(LTRIM(RTRIM(s.raceEthnicity)), '') IS NULL THEN 'Not recorded'
+          WHEN '|' + s.raceEthnicity + '|' LIKE '%|Hispanic/Latina/o|%' THEN 'Hispanic/Latina/o'
+          WHEN s.raceEthnicity IN (${HMIS_MISSING_SQL}) THEN s.raceEthnicity
+          ELSE 'Not Hispanic/Latina/o'
+        END                              AS hispanicStatus,
+        COUNT(DISTINCT s.clientID)       AS clientCount
+      FROM served s
+      GROUP BY
+        CASE
+          WHEN NULLIF(LTRIM(RTRIM(s.raceEthnicity)), '') IS NULL THEN 'Not recorded'
+          WHEN '|' + s.raceEthnicity + '|' LIKE '%|Hispanic/Latina/o|%' THEN 'Hispanic/Latina/o'
+          WHEN s.raceEthnicity IN (${HMIS_MISSING_SQL}) THEN s.raceEthnicity
+          ELSE 'Not Hispanic/Latina/o'
+        END
+      ORDER BY clientCount DESC
+    `,
+    bind: rangeParams,
+  },
   demographics_veteran: demographicReport('Veteran Status', 'clientVetStatus', 'Veteran Status'),
   demographics_language: demographicReport('Primary Language', 'clientPrimaryLang', 'Language'),
 

@@ -34,6 +34,8 @@ export const clientPronounsList = [
     "Client refused",
 ];
 
+// Legacy (pre-FY2024) ethnicity list, no longer shown on intake. Kept so old values in
+// Clients.clientEthnicity still make sense; see hmisRaceEthnicityList below.
 export const clientEthnicityList = [
     "",
     "Hispanic/Latino",
@@ -639,6 +641,8 @@ export const mhList = [
     { value: 'Other:', label: 'Other:' }
 ];
 
+// Legacy (pre-FY2024) race list, no longer shown on intake. Kept so old values in
+// Clients.clientRace still make sense; see hmisRaceEthnicityList below.
 export const clientRaceList = [
     "",
     "White",
@@ -649,6 +653,90 @@ export const clientRaceList = [
     "Client doesn’t know",
     "Client refused",
     "Data not collected"
+];
+
+// ---------------------------------------------------------------------------
+// HUD FY 2026 HMIS Data Standards (effective Oct 1, 2025). Keep in step with
+// src/backend/utils/hmisDataStandards.js (a backend test checks they match).
+// Confirm local LA HMIS picklists with the LAHSA HMIS lead before changing.
+// ---------------------------------------------------------------------------
+export const hmisMissingResponses = [
+    "Client doesn't know",
+    "Client prefers not to answer",
+    "Data not collected",
+];
+
+// 3.04 Race and Ethnicity: select all that apply. A missing-data response can't be
+// combined with any other. Saved as one string joined with "|".
+export const hmisRaceEthnicityList = [
+    "American Indian, Alaska Native, or Indigenous",
+    "Asian or Asian American",
+    "Black, African American, or African",
+    "Hispanic/Latina/o",
+    "Middle Eastern or North African",
+    "Native Hawaiian or Pacific Islander",
+    "White",
+    ...hmisMissingResponses,
+];
+export const hmisRaceEthnicitySeparator = "|";
+
+// 3.08 Disabling Condition
+export const hmisDisablingConditionList = ["", "No", "Yes", ...hmisMissingResponses];
+
+// 3.917 Prior Living Situation (Type of Residence), grouped as in HUD Appendix A
+export const hmisPriorLivingSituationGroups = [
+    {
+        group: "Homeless situations",
+        options: [
+            "Place not meant for habitation (e.g., a vehicle, an abandoned building, bus/train/subway station/airport or anywhere outside)",
+            "Emergency shelter, including hotel or motel paid for with emergency shelter voucher, Host Home shelter",
+            "Safe Haven",
+        ],
+    },
+    {
+        group: "Institutional situations",
+        options: [
+            "Foster care home or foster care group home",
+            "Hospital or other residential non-psychiatric medical facility",
+            "Jail, prison, or juvenile detention facility",
+            "Long-term care facility or nursing home",
+            "Psychiatric hospital or other psychiatric facility",
+            "Substance abuse treatment facility or detox center",
+        ],
+    },
+    {
+        group: "Temporary housing situations",
+        options: [
+            "Transitional housing for homeless persons (including homeless youth)",
+            "Residential project or halfway house with no homeless criteria",
+            "Hotel or motel paid for without emergency shelter voucher",
+            "Host Home (non-crisis)",
+            "Staying or living in a friend's room, apartment, or house",
+            "Staying or living in a family member's room, apartment, or house",
+        ],
+    },
+    {
+        group: "Permanent housing situations",
+        options: [
+            "Rental by client, no ongoing housing subsidy",
+            "Rental by client, with ongoing housing subsidy",
+            "Owned by client, with ongoing housing subsidy",
+            "Owned by client, no ongoing housing subsidy",
+        ],
+    },
+    { group: "Other", options: [...hmisMissingResponses] },
+];
+
+// 3.917 Length of stay in prior living situation
+export const hmisPriorLivingLOSList = [
+    "",
+    "One night or less",
+    "Two to six nights",
+    "One week or more, but less than one month",
+    "One month or more, but less than 90 days",
+    "90 days or more, but less than one year",
+    "One year or longer",
+    ...hmisMissingResponses,
 ];
 
 export const edList = [
