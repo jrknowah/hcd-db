@@ -25,6 +25,7 @@ try {
 const { getClientStatus, programError, isPriorStayID, toYMD } = require('../utils/clientStatus');
 const { allowedSites, canSeeClient, SITE_GROUPS } = require('../config/siteAccess');
 const { auditAction } = require('../utils/section4Lock');
+const { validateHmisFields } = require('../utils/hmisDataStandards');
 
 // Generate client ID helper
 const generateClientID = () => {
@@ -123,6 +124,9 @@ const validateClientData = (clientData, isUpdate = false) => {
       clientData.clientSSN = `${cleanSSN.slice(0,3)}-${cleanSSN.slice(3,5)}-${cleanSSN.slice(5)}`;
     }
   }
+
+  // HUD HMIS fields (3.04 Race and Ethnicity, 3.08, 3.917, HMIS Client ID)
+  Object.assign(errors, validateHmisFields(clientData));
   
   return Object.keys(errors).length > 0 ? errors : null;
 };
@@ -192,6 +196,12 @@ router.post('/', async (req, res) => {
       .input('clientMaritalStatus', sql.NVarChar(100), client.clientMaritalStatus || null)
       .input('clientReligiousPref', sql.NVarChar(100), client.clientReligiousPref || null)
       .input('clientHighEd', sql.NVarChar(100), client.clientHighEd || null)
+      .input('clientHmisID', sql.NVarChar(50), client.clientHmisID || null)
+      .input('clientRaceEthnicity', sql.NVarChar(400), client.clientRaceEthnicity || null)
+      .input('clientRaceEthnicityDetail', sql.NVarChar(200), client.clientRaceEthnicityDetail || null)
+      .input('clientPriorLivingSituation', sql.NVarChar(200), client.clientPriorLivingSituation || null)
+      .input('clientPriorLivingLOS', sql.NVarChar(100), client.clientPriorLivingLOS || null)
+      .input('clientDisablingCondition', sql.NVarChar(50), client.clientDisablingCondition || null)
       .query(`
         INSERT INTO Clients (
           clientID, clientAdmitDate, clientDOB, clientSite,
@@ -199,6 +209,8 @@ router.post('/', async (req, res) => {
           clientCitizenship, clientVetStatus, clientSSN,
           clientGender, clientPronouns, clientEthnicity, clientRace,
           clientPrimaryLang, clientMaritalStatus, clientReligiousPref, clientHighEd,
+          clientHmisID, clientRaceEthnicity, clientRaceEthnicityDetail,
+          clientPriorLivingSituation, clientPriorLivingLOS, clientDisablingCondition,
           createdAt, updatedAt
         )
         VALUES (
@@ -207,6 +219,8 @@ router.post('/', async (req, res) => {
           @clientCitizenship, @clientVetStatus, @clientSSN,
           @clientGender, @clientPronouns, @clientEthnicity, @clientRace,
           @clientPrimaryLang, @clientMaritalStatus, @clientReligiousPref, @clientHighEd,
+          @clientHmisID, @clientRaceEthnicity, @clientRaceEthnicityDetail,
+          @clientPriorLivingSituation, @clientPriorLivingLOS, @clientDisablingCondition,
           GETDATE(), GETDATE()
         );
         
@@ -407,6 +421,21 @@ router.put('/:clientID', async (req, res) => {
     if (updates.clientHighEd !== undefined) {
       request.input('clientHighEd', sql.NVarChar(100), updates.clientHighEd);
       updateFields.push('clientHighEd = @clientHighEd');
+    }
+    // HUD HMIS fields, already validated and normalized by validateClientData
+    const hmisColumns = [
+      ['clientHmisID', sql.NVarChar(50)],
+      ['clientRaceEthnicity', sql.NVarChar(400)],
+      ['clientRaceEthnicityDetail', sql.NVarChar(200)],
+      ['clientPriorLivingSituation', sql.NVarChar(200)],
+      ['clientPriorLivingLOS', sql.NVarChar(100)],
+      ['clientDisablingCondition', sql.NVarChar(50)],
+    ];
+    for (const [column, type] of hmisColumns) {
+      if (updates[column] !== undefined) {
+        request.input(column, type, updates[column]);
+        updateFields.push(`${column} = @${column}`);
+      }
     }
     if (updates.clientProgram !== undefined) {
       request.input('clientProgram', sql.NVarChar(50), updates.clientProgram || null);

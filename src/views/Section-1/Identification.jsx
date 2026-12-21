@@ -18,6 +18,7 @@ import { ARCHIVE_SECTIONS, SECTION_CATEGORIES, sectionDocType, filterSectionFile
 import { useClientPersistence } from '../../hooks/useClientPersistence';
 import logUserAction from '../../backend/config/logAction';
 import ClientFace from './ClientFace';
+import HmisDataElements from './HmisDataElements';
 import Referrals from './Referrals';
 import ExitForm from './ExitForm';
 import ClientExportPDF from '../../components/ClientExportPDF';
@@ -422,7 +423,7 @@ const Identification = () => {
       <ClientInfoBanner sx={{ mb: 2 }} exportSection={1} />
 
       {/* Tab 0: Client Face Sheet */}
-      {tabIndex === 0 && <Box p={3}><ClientFace /></Box>}
+      {tabIndex === 0 && <Box p={3}><ClientFace /><HmisDataElements client={client} /></Box>}
       
       {/* Tab 1: Documents & Uploads */}
       {tabIndex === 1 && (
