@@ -109,7 +109,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
       try {
         const response = await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', testClientID)
           .field('docType', 'Identification Card')
           .attach('file', testFilePath);
@@ -132,7 +132,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
         try {
           const response = await request(app)
-            .post('/api/upload')
+            .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
             .field('clientID', testClientID)
             .field('docType', docType)
             .attach('file', testFilePath);
@@ -158,7 +158,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
         try {
           const response = await request(app)
-            .post('/api/upload')
+            .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
             .field('clientID', testClientID)
             .field('docType', 'Identification Card')
             .attach('file', testFilePath);
@@ -177,21 +177,21 @@ describe('File Upload API - Azure Blob Storage', () => {
       try {
         // Missing clientID
         await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('docType', 'Identification Card')
           .attach('file', testFilePath)
           .expect(400);
 
         // Missing docType
         await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', testClientID)
           .attach('file', testFilePath)
           .expect(400);
 
         // Missing file
         await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', testClientID)
           .field('docType', 'Identification Card')
           .expect(400);
@@ -205,7 +205,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
       try {
         const response = await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', 'TEST-SPECIAL-123')
           .field('docType', 'Identification Card')
           .attach('file', testFilePath);
@@ -224,7 +224,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
       try {
         const response = await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', testClientID)
           .field('docType', 'Identification Card')
           .attach('file', testFilePath);
@@ -245,7 +245,7 @@ describe('File Upload API - Azure Blob Storage', () => {
   describe('GET /api/files/:clientID', () => {
     test('should list all files for a client', async () => {
       const response = await request(app)
-        .get(`/api/files/${testClientID}`);
+        .get(`/api/files/${testClientID}`).set('Authorization', 'Bearer dev-bypass-token');
 
       expect(response.status).toBe(200);
       expect(Array.isArray(response.body)).toBe(true);
@@ -261,7 +261,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
     test('should return empty array for client with no files', async () => {
       const response = await request(app)
-        .get('/api/files/NONEXISTENT-CLIENT');
+        .get('/api/files/NONEXISTENT-CLIENT').set('Authorization', 'Bearer dev-bypass-token');
 
       expect(response.status).toBe(200);
       expect(Array.isArray(response.body)).toBe(true);
@@ -273,7 +273,7 @@ describe('File Upload API - Azure Blob Storage', () => {
       const testBlobName = `${testClientID}/Identification-Card/test.pdf`;
 
       const response = await request(app)
-        .get('/api/file/download-url')
+        .get('/api/file/download-url').set('Authorization', 'Bearer dev-bypass-token')
         .query({ blobName: testBlobName });
 
       expect(response.status).toBe(200);
@@ -287,7 +287,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
     test('should require blobName query parameter', async () => {
       await request(app)
-        .get('/api/file/download-url')
+        .get('/api/file/download-url').set('Authorization', 'Bearer dev-bypass-token')
         .expect(400);
     });
   });
@@ -299,7 +299,7 @@ describe('File Upload API - Azure Blob Storage', () => {
       try {
         // First upload a file
         const uploadResponse = await request(app)
-          .post('/api/upload')
+          .post('/api/upload').set('Authorization', 'Bearer dev-bypass-token')
           .field('clientID', testClientID)
           .field('docType', 'Identification Card')
           .attach('file', testFilePath);
@@ -309,7 +309,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
         // Then delete it
         const deleteResponse = await request(app)
-          .delete(`/api/file/${path.basename(blobName)}`)
+          .delete(`/api/file/${path.basename(blobName)}`).set('Authorization', 'Bearer dev-bypass-token')
           .query({ blobName });
 
         expect(deleteResponse.status).toBe(200);
@@ -324,7 +324,7 @@ describe('File Upload API - Azure Blob Storage', () => {
   describe('GET /api/list', () => {
     test('should list all blobs in container', async () => {
       const response = await request(app)
-        .get('/api/list');
+        .get('/api/list').set('Authorization', 'Bearer dev-bypass-token');
 
       expect(response.status).toBe(200);
       expect(response.body).toHaveProperty('files');
@@ -337,7 +337,7 @@ describe('File Upload API - Azure Blob Storage', () => {
   describe('GET /api/mental-archive/:clientID', () => {
     test('should filter only mental health document types', async () => {
       const response = await request(app)
-        .get(`/api/mental-archive/${testClientID}`);
+        .get(`/api/mental-archive/${testClientID}`).set('Authorization', 'Bearer dev-bypass-token');
 
       expect(response.status).toBe(200);
       expect(Array.isArray(response.body)).toBe(true);
@@ -345,7 +345,7 @@ describe('File Upload API - Azure Blob Storage', () => {
 
     test('should return empty array for client with no mental health docs', async () => {
       const response = await request(app)
-        .get('/api/mental-archive/NONEXISTENT-CLIENT'); 
+        .get('/api/mental-archive/NONEXISTENT-CLIENT').set('Authorization', 'Bearer dev-bypass-token'); 
 
       expect(response.status).toBe(200);
       expect(Array.isArray(response.body)).toBe(true);
@@ -355,7 +355,7 @@ describe('File Upload API - Azure Blob Storage', () => {
   describe('GET /api/health', () => {
     test('should return health status', async () => {
       const response = await request(app)
-        .get('/api/health');
+        .get('/api/health').set('Authorization', 'Bearer dev-bypass-token');
 
       expect(response.status).toBe(200);
       expect(response.body).toHaveProperty('status', 'ok');

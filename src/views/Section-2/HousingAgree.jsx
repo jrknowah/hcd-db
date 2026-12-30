@@ -42,6 +42,7 @@ import {
     calculateFormCompletion,
     useFormAccordion
 } from '../../hooks/useFormManager';
+import { ORG_NAME } from '../../context/config';
 
 // Form validation rules
 const validationRules = createFormValidator({
@@ -83,17 +84,17 @@ const agreementTerms = [
     {
         id: 5,
         title: "No Eviction Process Required",
-        content: "Holliday's Helping Hands does not have to process eviction papers to remove me from the premises."
+        content: `${ORG_NAME} does not have to process eviction papers to remove me from the premises.`
     },
     {
         id: 6,
         title: "Service Denial Rights",
-        content: "Holliday's Helping Hands has the right to deny me services if I do not comply with the rules of interim housing (Shelter housing)."
+        content: `${ORG_NAME} has the right to deny me services if I do not comply with the rules of interim housing (Shelter housing).`
     },
     {
         id: 7,
         title: "Day-to-Day Basis",
-        content: "My right to live at Holliday's Helping Hands is day to day and does not fall under landlord/tenant rights."
+        content: `My right to live at ${ORG_NAME} is day to day and does not fall under landlord/tenant rights.`
     },
     {
         id: 8,
@@ -253,7 +254,7 @@ const HousingAgree = forwardRef(({ clientID: propClientID, title, formType = 'ho
                         </Typography>
                     </Box>
                     <Typography variant="subtitle1">
-                        Holliday's Helping Hands - Temporary Housing Services
+                        {ORG_NAME} - Temporary Housing Services
                     </Typography>
                 </CardContent>
             </Card>
@@ -306,7 +307,7 @@ const HousingAgree = forwardRef(({ clientID: propClientID, title, formType = 'ho
                 <Paper elevation={1} sx={{ p: 3, mb: 3 }}>
                     <Alert severity="info" sx={{ mb: 2 }}>
                         <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                            I understand and agree that <strong>Holliday's Helping Hands</strong> is temporary interim housing for me. 
+                            I understand and agree that <strong>{ORG_NAME}</strong> is temporary interim housing for me. 
                             It is a shelter and I am not protected by landlord/tenant rights.
                         </Typography>
                     </Alert>
@@ -368,7 +369,7 @@ const HousingAgree = forwardRef(({ clientID: propClientID, title, formType = 'ho
                 {/* Welcome Message */}
                 <Paper elevation={1} sx={{ p: 3, mb: 3, bgcolor: 'success.50' }}>
                     <Typography variant="h6" sx={{ fontWeight: 600, color: 'success.main', mb: 2, textAlign: 'center' }}>
-                        🏡 Welcome to Holliday's Helping Hands!
+                        🏡 Welcome to {ORG_NAME}!
                     </Typography>
                     <Typography variant="body1" sx={{ textAlign: 'center', color: 'success.dark' }}>
                         Please enjoy your stay! We look forward to helping you obtain Permanent Supportive Housing.

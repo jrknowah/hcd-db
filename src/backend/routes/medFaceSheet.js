@@ -1,6 +1,8 @@
 // routes/medScreening.js - Medical Screening Router for Section 5
 const express = require('express');
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 const sql = require('mssql');
 
 // Use the same Azure SQL connection pattern as clients.js

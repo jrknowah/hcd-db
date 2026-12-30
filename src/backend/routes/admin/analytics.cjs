@@ -15,12 +15,14 @@
 //   EncounterNotes (ClientID, CareNoteDate, CareNoteType, CareNoteSite, CreatedBy)
 //   AuthorizationForms (clientID, formType, status)       — routes/authorization.js
 //   medical_appointments, nursing_admission, AssessmentCarePlans, AssessmentMilestones
+//   exit_form (exitDate, exitReason, permanentHousingType) — routes/exitForm.js
 // clientID types differ between tables, so joins compare as NVARCHAR.
 
 const express = require('express');
 const sql = require('mssql');
 const { getPool } = require('../../store/azureSql.js');
 const { buildCsv, buildXlsx, buildPdf, humanizeColumn } = require('./analyticsExport.cjs');
+const { MISSING_RESPONSES } = require('../../utils/hmisDataStandards');
 
 const router = express.Router();
 
@@ -130,6 +132,16 @@ function demographicReport(label, column, header, description) {
   };
 }
 
+// Clients served in range with their HUD 3.04 Race and Ethnicity (for the demographic reports).
+const RACE_ETHNICITY_SERVED = `
+  served AS (
+    SELECT DISTINCT s.clientID, c.clientRaceEthnicity AS raceEthnicity
+    FROM stays s
+    JOIN Clients c ON CAST(c.clientID AS NVARCHAR(50)) = s.clientID
+    WHERE ${SERVED_IN_RANGE.replace(/admitDate/g, 's.admitDate').replace(/dischargeDate/g, 's.dischargeDate')}
+  )`;
+const HMIS_MISSING_SQL = MISSING_RESPONSES.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
+
 // Stay length → HUD-style buckets. `days` is a SQL expression.
 const losBucket = (days) => `
   CASE
@@ -150,6 +162,101 @@ const losBucketOrder = (days) => `
     WHEN ${days} < 365  THEN 4
     ELSE 5
   END`;
+
+// ---------------------------------------------------------------------------
+// Housing outcomes (Section 1 Exit Form, dbo.exit_form)
+// ---------------------------------------------------------------------------
+// One Exit Form per stay (a readmission moves the old form to the archived
+// stay ID, see ClientStays.sql), so each row with an exit date is one exit.
+// The site and program come from that stay's Clients row.
+//
+// An exit counts as "to permanent housing" when the Exit Form's permanent
+// housing type is filled in: that picklist only offers permanent destinations
+// (PERMANENT_HOUSING_OPTIONS in src/views/Section-1/ExitForm.jsx).
+// Like HUD System Performance Measure 7b.1, exits of clients who died are left
+// out of the rate (and of the exit count it is based on, so the number of
+// deaths cannot be worked out from the figures shown).
+const EXITS_CTE = `
+  exits AS (
+    SELECT
+      CAST(x.exitDate AS DATE)                                       AS exitDate,
+      ${blank('x.exitReason', 'Not recorded')}                       AS exitReason,
+      NULLIF(LTRIM(RTRIM(x.permanentHousingType)), '')               AS permanentHousingType,
+      ${blank('c.clientSite', 'Unassigned')}                         AS site,
+      ${blank('c.clientProgram', 'Not recorded')}                    AS program
+    FROM dbo.exit_form x
+    LEFT JOIN Clients c
+      ON CAST(c.clientID AS NVARCHAR(50)) = CAST(x.clientID AS NVARCHAR(50))
+    WHERE x.exitDate IS NOT NULL
+  )`;
+
+const NOT_DECEASED = `exitReason <> 'Deceased'`;
+
+// Exits to permanent housing as a rate, grouped by one SQL expression.
+// The rate comes first so the page's bar chart shows it.
+function permanentHousingRateReport(label, groupExpr, alias, description) {
+  return {
+    label,
+    category: 'Housing Outcomes',
+    description,
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT ${groupExpr} AS ${alias},
+             ROUND(100.0 * SUM(CASE WHEN permanentHousingType IS NOT NULL THEN 1 ELSE 0 END)
+                   / NULLIF(COUNT(*), 0), 1)                                   AS permanentHousingPercent,
+             SUM(CASE WHEN permanentHousingType IS NOT NULL THEN 1 ELSE 0 END) AS permanentHousingCount,
+             COUNT(*)                                                          AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')} AND ${NOT_DECEASED}
+      GROUP BY ${groupExpr}
+      ORDER BY ${alias}
+    `,
+    bind: rangeParams,
+  };
+}
+
+const RATE_NOTE = 'Exits to permanent housing as a share of all exits (Exit Forms dated in the range), excluding clients who died, as in HUD SPM 7b.1.';
+
+const HOUSING_OUTCOME_REPORTS = {
+  exits_by_reason: {
+    label: 'Exits by Reason',
+    category: 'Housing Outcomes',
+    description: 'Exit Forms with an exit date in the range, by exit reason.',
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT exitReason, COUNT(*) AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')}
+      GROUP BY exitReason
+      ORDER BY exitCount DESC, exitReason
+    `,
+    bind: rangeParams,
+  },
+
+  permanent_housing_by_site: permanentHousingRateReport(
+    'Exits to Permanent Housing by Site', 'site', 'site', `${RATE_NOTE} Per site.`),
+
+  permanent_housing_by_program: permanentHousingRateReport(
+    'Exits to Permanent Housing by Program', 'program', 'program', `${RATE_NOTE} Per program.`),
+
+  permanent_housing_by_month: permanentHousingRateReport(
+    'Exits to Permanent Housing by Month', "FORMAT(exitDate, 'yyyy-MM')", 'period', `${RATE_NOTE} Per month of exit.`),
+
+  permanent_housing_type_mix: {
+    label: 'Permanent Housing Type Mix',
+    category: 'Housing Outcomes',
+    description: 'Exits to permanent housing in the date range, by the type of permanent housing on the Exit Form.',
+    sql: () => `
+      WITH ${EXITS_CTE}
+      SELECT permanentHousingType, COUNT(*) AS exitCount
+      FROM exits
+      WHERE ${inRange('exitDate')} AND permanentHousingType IS NOT NULL
+      GROUP BY permanentHousingType
+      ORDER BY exitCount DESC, permanentHousingType
+    `,
+    bind: rangeParams,
+  },
+};
 
 // ---------------------------------------------------------------------------
 // REPORT REGISTRY
@@ -336,8 +443,54 @@ const REPORTS = {
   },
 
   demographics_gender: demographicReport('Gender', 'clientGender', 'Gender'),
-  demographics_race: demographicReport('Race', 'clientRace', 'Race'),
-  demographics_ethnicity: demographicReport('Ethnicity', 'clientEthnicity', 'Ethnicity'),
+  // HUD 3.04 Race and Ethnicity (multi-select). Clients.clientRaceEthnicity holds the
+  // selections joined with '|' (store/dbScripts/hmisDemographics.sql, which also filled
+  // it from the old clientRace / clientEthnicity columns; those are kept but not reported).
+  demographics_race: {
+    label: 'Race and Ethnicity',
+    category: 'Demographics',
+    description:
+      'Clients served in the date range, by HUD Race and Ethnicity. A client who selected more than one is counted under each, so rows add up to more than the clients served.',
+    sql: () => `
+      WITH ${STAYS_CTE},
+      ${RACE_ETHNICITY_SERVED}
+      SELECT ${blank('v.value', 'Not recorded')} AS raceAndEthnicity,
+             COUNT(DISTINCT s.clientID)          AS clientCount
+      FROM served s
+      OUTER APPLY STRING_SPLIT(ISNULL(s.raceEthnicity, ''), '|') v
+      GROUP BY ${blank('v.value', 'Not recorded')}
+      ORDER BY clientCount DESC
+    `,
+    bind: rangeParams,
+  },
+  demographics_ethnicity: {
+    label: 'Hispanic/Latina/o',
+    category: 'Demographics',
+    description:
+      'Clients served in the date range who selected Hispanic/Latina/o in Race and Ethnicity (alone or with another race), and those who did not.',
+    sql: () => `
+      WITH ${STAYS_CTE},
+      ${RACE_ETHNICITY_SERVED}
+      SELECT
+        CASE
+          WHEN NULLIF(LTRIM(RTRIM(s.raceEthnicity)), '') IS NULL THEN 'Not recorded'
+          WHEN '|' + s.raceEthnicity + '|' LIKE '%|Hispanic/Latina/o|%' THEN 'Hispanic/Latina/o'
+          WHEN s.raceEthnicity IN (${HMIS_MISSING_SQL}) THEN s.raceEthnicity
+          ELSE 'Not Hispanic/Latina/o'
+        END                              AS hispanicStatus,
+        COUNT(DISTINCT s.clientID)       AS clientCount
+      FROM served s
+      GROUP BY
+        CASE
+          WHEN NULLIF(LTRIM(RTRIM(s.raceEthnicity)), '') IS NULL THEN 'Not recorded'
+          WHEN '|' + s.raceEthnicity + '|' LIKE '%|Hispanic/Latina/o|%' THEN 'Hispanic/Latina/o'
+          WHEN s.raceEthnicity IN (${HMIS_MISSING_SQL}) THEN s.raceEthnicity
+          ELSE 'Not Hispanic/Latina/o'
+        END
+      ORDER BY clientCount DESC
+    `,
+    bind: rangeParams,
+  },
   demographics_veteran: demographicReport('Veteran Status', 'clientVetStatus', 'Veteran Status'),
   demographics_language: demographicReport('Primary Language', 'clientPrimaryLang', 'Language'),
 
@@ -554,6 +707,9 @@ const REPORTS = {
     `,
     bind: rangeParams,
   },
+
+  // ----- Housing Outcomes --------------------------------------------------
+  ...HOUSING_OUTCOME_REPORTS,
 };
 
 // ---------------------------------------------------------------------------

@@ -13,7 +13,7 @@ beforeAll(() => {
 describe('API Health Checks', () => {
   test('GET /api/health should return 200 OK', async () => {
     const response = await request(app)
-      .get('/api/health')
+      .get('/api/health').set('Authorization', 'Bearer dev-bypass-token')
       .expect(200);
 
     expect(response.body).toHaveProperty('status', 'OK');
@@ -22,7 +22,7 @@ describe('API Health Checks', () => {
 
   test('GET /api/test should return test message', async () => {
     const response = await request(app)
-      .get('/api/test')
+      .get('/api/test').set('Authorization', 'Bearer dev-bypass-token')
       .expect(200);
 
     expect(response.body).toHaveProperty('message');
@@ -31,7 +31,7 @@ describe('API Health Checks', () => {
 
   test('GET /api/health should include routes information', async () => {
     const response = await request(app)
-      .get('/api/health')
+      .get('/api/health').set('Authorization', 'Bearer dev-bypass-token')
       .expect(200);
 
     expect(response.body).toHaveProperty('routes');
@@ -51,7 +51,7 @@ describe('Authentication Endpoints', () => {
     };
 
     const response = await request(app)
-      .post('/api/auth/azure-login')
+      .post('/api/auth/azure-login').set('Authorization', 'Bearer dev-bypass-token')
       .send(loginData)
       .expect(200);
 
@@ -64,7 +64,7 @@ describe('Authentication Endpoints', () => {
     const invalidData = {};
 
     const response = await request(app)
-      .post('/api/auth/azure-login')
+      .post('/api/auth/azure-login').set('Authorization', 'Bearer dev-bypass-token')
       .send(invalidData)
       .expect(400);
 
@@ -73,7 +73,7 @@ describe('Authentication Endpoints', () => {
 
   test('POST /api/auth/logout should succeed', async () => {
     const response = await request(app)
-      .post('/api/auth/logout')
+      .post('/api/auth/logout').set('Authorization', 'Bearer dev-bypass-token')
       .expect(200);
 
     expect(response.body.success).toBe(true);
@@ -83,7 +83,7 @@ describe('Authentication Endpoints', () => {
 describe('API 404 Handling', () => {
   test('Unknown route should return 404', async () => {
     const response = await request(app)
-      .get('/api/nonexistent-endpoint')
+      .get('/api/nonexistent-endpoint').set('Authorization', 'Bearer dev-bypass-token')
       .expect(404);
 
     expect(response.body).toHaveProperty('error');

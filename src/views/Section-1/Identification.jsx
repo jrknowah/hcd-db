@@ -18,10 +18,12 @@ import { ARCHIVE_SECTIONS, SECTION_CATEGORIES, sectionDocType, filterSectionFile
 import { useClientPersistence } from '../../hooks/useClientPersistence';
 import logUserAction from '../../backend/config/logAction';
 import ClientFace from './ClientFace';
+import HmisDataElements from './HmisDataElements';
 import Referrals from './Referrals';
 import ExitForm from './ExitForm';
 import ClientExportPDF from '../../components/ClientExportPDF';
 import ClientInfoBanner from '../../components/shared/ClientInfoBanner';
+import { useTabFromLink } from '../../hooks/useTabFromLink';
 
 const DOC_TYPES = SECTION_CATEGORIES[ARCHIVE_SECTIONS.IDENTIFICATION];
 
@@ -49,7 +51,8 @@ const Identification = () => {
   
   // State management
   const [forceMockData, setForceMockData] = useState(false);
-  const [tabIndex, setTabIndex] = useState(0);
+  const tabFromLink = useTabFromLink();
+  const [tabIndex, setTabIndex] = useState(tabFromLink ?? 0);
   const [files, setFiles] = useState([]);
   const [filesToUpload, setFilesToUpload] = useState({});
   const [uploadProgress, setUploadProgress] = useState({});
@@ -422,7 +425,7 @@ const Identification = () => {
       <ClientInfoBanner sx={{ mb: 2 }} exportSection={1} />
 
       {/* Tab 0: Client Face Sheet */}
-      {tabIndex === 0 && <Box p={3}><ClientFace /></Box>}
+      {tabIndex === 0 && <Box p={3}><ClientFace /><HmisDataElements client={client} /></Box>}
       
       {/* Tab 1: Documents & Uploads */}
       {tabIndex === 1 && (

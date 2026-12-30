@@ -5,6 +5,8 @@ const fs = require('fs');
 const { stayFileScope, blobInScope } = require('../utils/stayFiles');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 
 const STORAGE_ACCOUNT = process.env.AZURE_STORAGE_ACCOUNT;
@@ -621,6 +623,21 @@ router.delete('/file/:fileName', async (req, res) => {
     const blobName = req.query.blobName || req.params.fileName;
     if (!blobName) {
       return res.status(400).json({ message: 'blobName required' });
+    }
+
+    // A Section 6 misc document has a record (dbo.MiscDocuments): it is
+    // removed there, with a reason, and its blob is kept (routes/MiscDoc.js)
+    const { getPool } = require('../store/azureSql');
+    const sqlTypes = require('mssql');
+    const pool = await getPool();
+    const managed = await pool.request()
+      .input('blobName', sqlTypes.NVarChar(1024), blobName)
+      .query('SELECT TOP 1 documentID FROM dbo.MiscDocuments WHERE blobName = @blobName');
+    if (managed.recordset.length > 0) {
+      return res.status(409).json({
+        code: 'RECORD_MANAGED',
+        message: 'This file is a miscellaneous document. Delete it from Miscellaneous Documents, where a reason is required.',
+      });
     }
 
     console.log(`🗑️  Deleting file: ${blobName}`);

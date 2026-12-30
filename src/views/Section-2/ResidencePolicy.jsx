@@ -75,6 +75,7 @@ import {
 
 // Import custom hooks
 import { useFormManager, useFormAccordion } from '../../hooks/useFormManager';
+import { ORG_NAME } from '../../context/config';
 
 // Rules content organized by sections
 const RESIDENCE_RULES_SECTIONS = [
@@ -83,9 +84,9 @@ const RESIDENCE_RULES_SECTIONS = [
     title: 'Welcome & Program Overview',
     icon: HomeIcon,
     content: {
-      introduction: `Welcome to Holliday's Helping Hands. The Holliday's Helping Hands program's focus is to provide a safe and nurturing environment where you can recuperate from illness or injury and where you can stabilize until you are able to transition into independent community living.`,
-      mission: `The Holliday's Helping Hands staff is committed to assisting you in developing the daily living and social skills necessary to obtain and sustain permanent housing. The following rules were developed to assist you in developing these skills while you transition to permanent housing.`,
-      commitment: `Holliday's Helping Hands is committed to making your stay as safe and comfortable as possible. In order to ensure the safety of all patients the following rules have been established.`,
+      introduction: `Welcome to ${ORG_NAME}. The ${ORG_NAME} program's focus is to provide a safe and nurturing environment where you can recuperate from illness or injury and where you can stabilize until you are able to transition into independent community living.`,
+      mission: `The ${ORG_NAME} staff is committed to assisting you in developing the daily living and social skills necessary to obtain and sustain permanent housing. The following rules were developed to assist you in developing these skills while you transition to permanent housing.`,
+      commitment: `${ORG_NAME} is committed to making your stay as safe and comfortable as possible. In order to ensure the safety of all patients the following rules have been established.`,
       warning: `Please understand that any behavior or action that threatens the health, safety, security, and/or welfare of other patients or staff will not be accepted or tolerated.`,
       disclaimer: `The Program reserves the right to refuse services to anyone.`
     }
@@ -95,10 +96,10 @@ const RESIDENCE_RULES_SECTIONS = [
     title: 'Safety & No Violence Policy',
     icon: SecurityIcon,
     content: {
-      policy: 'To ensure the safety of all patients at Holliday\'s Helping Hands we have established a NO VIOLENCE POLICY.',
+      policy: `To ensure the safety of all patients at ${ORG_NAME} we have established a NO VIOLENCE POLICY.`,
       rules: [
         'Violence is defined as any serious threats of violence, fighting, physical aggression towards staff or patients, intimidation, or destruction of property.',
-        'If you feel that another patient has violated the No Violence Policy please inform any Holliday\'s Helping Hands staff to address the issue immediately.'
+        `If you feel that another patient has violated the No Violence Policy please inform any ${ORG_NAME} staff to address the issue immediately.`
       ]
     }
   },
@@ -116,7 +117,7 @@ const RESIDENCE_RULES_SECTIONS = [
         'The Program will not be responsible for any personal items left after discharge.',
         'All items will be disposed of within 30 days after discharge.',
         'Once discharged, a client may not leave their personal items to be picked up at a later date.',
-        'Holliday\'s Helping Hands is not responsible for any lost or stolen items.'
+        `${ORG_NAME} is not responsible for any lost or stolen items.`
       ]
     }
   },
@@ -141,7 +142,7 @@ const RESIDENCE_RULES_SECTIONS = [
     icon: VisibilityIcon,
     content: {
       rules: [
-        'Holliday\'s Helping Hands visiting hours are from 10:00 am - 7:00 pm.'
+        `${ORG_NAME} visiting hours are from 10:00 am - 7:00 pm.`
       ]
     }
   },
@@ -151,7 +152,7 @@ const RESIDENCE_RULES_SECTIONS = [
     icon: ScheduleIcon,
     content: {
       rules: [
-        'Patients are asked to return to Holliday\'s Helping Hands by 8:00 pm.',
+        `Patients are asked to return to ${ORG_NAME} by 8:00 pm.`,
         'Patients who will be out past 8:00 pm will not be allowed back in the facility until the next morning, and will need to meet with their Advocate to ensure the status of their bed.',
         'Patients can request a late pass for events, activities such as family reunification, recovery meetings and church activities. Patients must request an approved late pass by staff prior to leaving the facility with an expected time of return.'
       ]
@@ -224,7 +225,7 @@ const RESIDENCE_RULES_SECTIONS = [
         ]
       },
       respectRules: {
-        overview: 'Please be respectful of all Patients living at the Holliday\'s Helping Hands',
+        overview: `Please be respectful of all Patients living at the ${ORG_NAME}`,
         rules: [
           'No borrowing or loaning money to any patients.',
           'No illegal activities including theft, loan-sharking, prostitution/sex work, or selling drugs on premises or to other patients.',
@@ -232,7 +233,7 @@ const RESIDENCE_RULES_SECTIONS = [
           'Recycling storage is not permitted on the premises.',
           'No pornography, obscene pictures or sexually implicit books, pictures or items',
           'No language that might be offensive to others including cussing, racial slurs, racial jokes, OR inappropriate comments.',
-          'No weapons on, in, or around Holliday\'s Helping Hands property.',
+          `No weapons on, in, or around ${ORG_NAME} property.`,
           'Nude sleeping is not allowed. Patients must be clothed (e.g. nightgown, T-shirt, shorts, pajamas, etc.) while sleeping.',
           'Please be fully clothed when in common areas. You should not walk around the facility with bare feet.',
           'All patients must use the restroom facilities to change clothes. Do not change clothes in sleeping areas.'
@@ -269,7 +270,7 @@ const RESIDENCE_RULES_SECTIONS = [
     content: {
       housing: 'The Program offers supportive housing and advocacy services. You are required to use housing services. If you are determined to reside in the Program without utilizing available services, you may be linked to alternate housing and terminated from the Program.',
       meetings: 'All clients are required to meet with their assigned Advocate at least twice a week to discuss your housing transition plan and to monitor progress on goals and objectives.',
-      groups: 'All clients are encouraged to attend groups available at Holliday\'s Helping Hands. A schedule of Life Skills, Health (Medication Management), exercise and other groups will be posted in the community room and offices every month.',
+      groups: `All clients are encouraged to attend groups available at ${ORG_NAME}. A schedule of Life Skills, Health (Medication Management), exercise and other groups will be posted in the community room and offices every month.`,
       housekeeping: 'Daily Housekeeping jobs are voluntary. If interested in volunteering for a daily housekeeping job, please see staff prior to ensure that no one else is already responsible for that job.',
       absence: 'Please notify staff if you will be absent over night before you leave. If you are gone over twenty-four (24) hours and fail to contact us you may lose your bed space.',
       discharge: 'After discharge, client will not be allowed to return to the Program without obtaining a new approval.'
@@ -947,7 +948,7 @@ const ResidencePolicy = forwardRef(({ clientID: propClientID, title, formType = 
                   {title || 'Rules of Residence & Security Policy'}
                 </Typography>
                 <Typography variant="h6" sx={{ opacity: 0.9, fontWeight: 400 }}>
-                  Holliday's Helping Hands - Facility Guidelines & Procedures
+                  {ORG_NAME} - Facility Guidelines & Procedures
                 </Typography>
               </Box>
             </Box>
@@ -1104,8 +1105,8 @@ const ResidencePolicy = forwardRef(({ clientID: propClientID, title, formType = 
           Acknowledgment & Electronic Signature
         </Typography>
         <Typography variant="body1" sx={{ mb: 3 }}>
-          I have read and understand all points of the Rules of Residence and Security Policy provided to me by
-          Holliday's Helping Hands. I acknowledge the receipt and review of such rules.
+          I have read and understand all points of the Rules of Residence and Security Policy provided to me by{' '}
+          {ORG_NAME}. I acknowledge the receipt and review of such rules.
         </Typography>
 
         <Box component="form" onSubmit={handleSubmit}>

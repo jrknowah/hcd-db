@@ -1,6 +1,8 @@
 // routes/encounterNotes.js
 const express = require('express');
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 const sql = require('mssql');
 
 // Try to load azureSql module (following your existing pattern)

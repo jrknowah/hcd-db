@@ -54,6 +54,7 @@ import ClientTable from 'src/components/tables/ClientTable';
 import NewClient from './NewClient';
 import ReadmitDialog from './ReadmitDialog';
 import NavigationDebugger from '../../components/debug/NavigationDebugger';
+import DueItemsWorklist from './DueItemsWorklist';
 import { matchesClientSearch } from '../../utils/clientSearch';
 
 // Import Redux actions
@@ -252,6 +253,13 @@ const DashboardClient = () => {
     }
   }
 }, [clients, dispatch, navigate]);
+
+  // "My due items" row: open the client's chart at the tab that holds the item
+  const handleOpenDueItem = useCallback((item, href) => {
+    const client = clients.find(c => String(c.clientID) === String(item.clientID));
+    if (client) dispatch(setSelectedClient(client));
+    navigate(href);
+  }, [clients, dispatch, navigate]);
 
   const handleBackToDashboard = useCallback(() => {
     console.log('Navigating back to Dashboard');
@@ -628,7 +636,7 @@ const DashboardClient = () => {
                       label={
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
                           <AssignmentIcon sx={{ mr: 1 }} />
-                          Recent Activity
+                          My Due Items
                         </Box>
                       } 
                     />
@@ -651,14 +659,7 @@ const DashboardClient = () => {
                 )}
 
                 {activeTab === 2 && (
-                  <Box sx={{ p: 2, textAlign: 'center' }}>
-                    <Typography variant="h6" color="text.secondary">
-                      Recent Activity
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Recent client activities and updates will appear here
-                    </Typography>
-                  </Box>
+                  <DueItemsWorklist onOpenItem={handleOpenDueItem} />
                 )}
               </Paper>
             </Grid>

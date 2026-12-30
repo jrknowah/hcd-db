@@ -28,7 +28,6 @@ import {
     Dialog,
     DialogTitle,
     DialogContent,
-    DialogContentText,
     DialogActions,
     IconButton,
     Table,
@@ -51,7 +50,8 @@ import {
     Add as AddIcon,
     Edit as EditIcon,
     Delete as DeleteIcon,
-    Close as CloseIcon
+    Close as CloseIcon,
+    Lock as LockIcon
 } from '@mui/icons-material';
 import { useSelector, useDispatch } from "react-redux";
 import { useClientPersistence } from "../../hooks/useClientPersistence";
@@ -77,6 +77,11 @@ import {
     selectCompletionStatus,
     selectIsSaving
 } from "../../backend/store/slices/reassessmentSlice";
+import { selectUserRoles } from "../../backend/store/slices/authSlice";
+import { canUnlockRecords, errorMessage, isRecordSubmitted, unlockReassessment } from "../../utils/recordLifecycle";
+import { LifecycleStatusChip, LockedBanner, ReasonDialog, SubmitNotice } from "../../components/shared/RecordLifecycle";
+
+const SUBMIT_CONFIRM = "Submit this re-assessment? It will be marked Complete and locked; only an IT Admin or Level 1 user can unlock it.";
 
 // SQL DATE columns arrive as ISO strings; keep the calendar date (UTC) for inputs and display
 const toDateInput = (value) => {
@@ -120,7 +125,11 @@ const ReAssessment = () => {
     const [modalOpen, setModalOpen] = useState(false);
     const [editingID, setEditingID] = useState(null);   // null = creating a new re-assessment
     const [pendingDelete, setPendingDelete] = useState(null);
-    const [deleting, setDeleting] = useState(false);
+    // The record open in the modal; a submitted one opens read-only
+    const [editingRecord, setEditingRecord] = useState(null);
+    const [unlockOpen, setUnlockOpen] = useState(false);
+    const canUnlock = canUnlockRecords(useSelector(selectUserRoles));
+    const editingLocked = !!editingRecord && isRecordSubmitted(editingRecord);
 
     // ✅ Fetch the client's re-assessments when client is available
     useEffect(() => {
@@ -158,6 +167,7 @@ const ReAssessment = () => {
             dispatch(updateFormField({ field: 'dateFullAssess', value: toDateInput(baseline) }));
         }
         setEditingID(null);
+        setEditingRecord(null);
         setModalOpen(true);
     };
 
@@ -167,6 +177,7 @@ const ReAssessment = () => {
         dispatch(resetForm());
         dispatch(loadDataIntoForm(formatted));
         setEditingID(record.reassessmentID);
+        setEditingRecord(record);
         setModalOpen(true);
     };
 
@@ -174,11 +185,15 @@ const ReAssessment = () => {
         if (isSaving) return;
         setModalOpen(false);
         setEditingID(null);
+        setEditingRecord(null);
     };
 
     // ✅ Handle form submission
-    const handleSubmit = async (e) => {
+    // submit = true locks the re-assessment (and marks it Complete)
+    const handleSubmit = async (e, submit = false) => {
         e.preventDefault();
+        if (editingLocked) return;
+        if (submit && !window.confirm(SUBMIT_CONFIRM)) return;
         
         if (!clientID) {
             setSaveStatus({ 
@@ -225,8 +240,7 @@ const ReAssessment = () => {
             ...cleanedData,
             completionStatus: completionStatus.status,
             completionPercentage: completionStatus.percentage,
-            updatedBy: user?.email || "system",
-            updatedAt: new Date().toISOString(),
+            submit,
         };
 
         try {
@@ -238,16 +252,19 @@ const ReAssessment = () => {
             } else {
                 await dispatch(createReassessment({
                     clientID: clientID,
-                    reassessmentData: { ...payload, createdBy: user?.email || "system" }
+                    reassessmentData: payload
                 })).unwrap();
             }
             
             setSaveStatus({ 
                 type: 'success', 
-                message: editingID ? "✅ Re-assessment updated successfully." : "✅ Re-assessment added successfully."
+                message: submit
+                    ? "✅ Re-assessment submitted and locked."
+                    : editingID ? "✅ Progress saved. The re-assessment is still a draft." : "✅ Re-assessment saved as a draft."
             });
             setModalOpen(false);
             setEditingID(null);
+            setEditingRecord(null);
             dispatch(fetchReassessmentList(clientID));
 
             // Optional: log to your logging service
@@ -269,6 +286,8 @@ const ReAssessment = () => {
                 errorMessage += "Client not found in database. Please ensure the client exists.";
             } else if (error?.message) {
                 errorMessage += error.message;
+            } else if (typeof error === 'string') {
+                errorMessage += error;
             } else {
                 errorMessage += "Please try again.";
             }
@@ -277,26 +296,36 @@ const ReAssessment = () => {
         }
     };
 
-    const handleConfirmDelete = async () => {
+    // Soft delete with a reason; errors are shown in the dialog
+    const handleConfirmDelete = async (reason) => {
         if (!pendingDelete) return;
-        setDeleting(true);
         try {
-            await dispatch(deleteReassessment(pendingDelete.reassessmentID)).unwrap();
-            setSaveStatus({ type: 'success', message: "✅ Re-assessment deleted." });
-            if (user) {
-                await logUserAction(user, "DELETE_REASSESSMENT", {
-                    clientId: clientID,
-                    reassessmentID: pendingDelete.reassessmentID,
-                    section: "ReAssessment",
-                });
-            }
+            await dispatch(deleteReassessment({ reassessmentID: pendingDelete.reassessmentID, reason })).unwrap();
         } catch (error) {
-            console.error("❌ Error deleting ReAssessment:", error);
-            setSaveStatus({ type: 'error', message: `⚠️ Failed to delete re-assessment. ${error?.message || ''}` });
-        } finally {
-            setDeleting(false);
-            setPendingDelete(null);
+            throw new Error(errorMessage(error));
         }
+        setSaveStatus({ type: 'success', message: "✅ Re-assessment deleted." });
+        if (user) {
+            await logUserAction(user, "DELETE_REASSESSMENT", {
+                clientId: clientID,
+                reassessmentID: pendingDelete.reassessmentID,
+                section: "ReAssessment",
+            });
+        }
+    };
+
+    // IT Admin / Level 1: unlock the open re-assessment; it reopens as a draft
+    const handleUnlock = async (reason) => {
+        const unlocked = await unlockReassessment(editingRecord.reassessmentID, reason);
+        setEditingRecord({
+            ...editingRecord,
+            submissionStatus: 'draft',
+            locked: false,
+            unlockedBy: unlocked.unlockedBy,
+            unlockedAt: unlocked.unlockedAt,
+        });
+        setSaveStatus({ type: 'success', message: "✅ Re-assessment unlocked. Submit it again when done." });
+        dispatch(fetchReassessmentList(clientID));
     };
 
     // ✅ Show loading state while checking for client
@@ -470,11 +499,14 @@ const ReAssessment = () => {
                                             </Typography>
                                         </TableCell>
                                         <TableCell>
-                                            <Chip
-                                                size="small"
-                                                label={record.completionStatus || 'In Progress'}
-                                                color={statusChipColor(record.completionStatus || 'In Progress')}
-                                            />
+                                            <Box display="flex" gap={0.5} flexWrap="wrap">
+                                                <LifecycleStatusChip record={record} />
+                                                <Chip
+                                                    size="small"
+                                                    label={record.completionStatus || 'In Progress'}
+                                                    color={statusChipColor(record.completionStatus || 'In Progress')}
+                                                />
+                                            </Box>
                                         </TableCell>
                                         <TableCell>
                                             <Typography variant="body2">{formatDate(record.updatedAt || record.createdAt)}</Typography>
@@ -488,11 +520,13 @@ const ReAssessment = () => {
                                                     <EditIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
-                                            <Tooltip title="Delete">
-                                                <IconButton size="small" color="error" onClick={() => setPendingDelete(record)}>
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
+                                            {(!isRecordSubmitted(record) || canUnlock) && (
+                                                <Tooltip title={isRecordSubmitted(record) ? "Delete submitted re-assessment (IT Admin / Level 1)" : "Delete"}>
+                                                    <IconButton size="small" color="error" onClick={() => setPendingDelete(record)}>
+                                                        <DeleteIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            )}
                                         </TableCell>
                                     </TableRow>
                                 ))
@@ -510,11 +544,11 @@ const ReAssessment = () => {
                 fullWidth
                 scroll="paper"
             >
-                <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
+                <form onSubmit={(e) => handleSubmit(e, false)} style={{ display: 'contents' }}>
                     <DialogTitle sx={{ pr: 6 }}>
                         <Box display="flex" alignItems="center" gap={1}>
                             <AssessmentIcon color="primary" />
-                            {editingID ? 'Edit Re-Assessment' : 'New Re-Assessment'}
+                            {editingLocked ? 'Re-Assessment (Submitted)' : editingID ? 'Edit Re-Assessment' : 'New Re-Assessment'}
                         </Box>
                         <IconButton
                             onClick={closeModal}
@@ -541,6 +575,21 @@ const ReAssessment = () => {
                         </Box>
                     </DialogTitle>
                     <DialogContent dividers>
+                        {editingLocked && (
+                            <LockedBanner
+                                label="re-assessment"
+                                record={editingRecord}
+                                canUnlock={canUnlock}
+                                onUnlock={() => setUnlockOpen(true)}
+                            />
+                        )}
+                        {!editingLocked && editingRecord?.unlockedAt && (
+                            <Alert severity="warning" sx={{ mb: 2 }}>
+                                Unlocked by {editingRecord.unlockedBy} on {formatDate(editingRecord.unlockedAt)}. Submit it again to re-lock it.
+                            </Alert>
+                        )}
+                        {/* A submitted re-assessment is read-only */}
+                        <Box component="fieldset" disabled={editingLocked} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
                         {/* Assessment Timeline & Sources Section */}
                         <Accordion defaultExpanded>
                             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -893,45 +942,53 @@ const ReAssessment = () => {
                                 </Grid>
                             </AccordionDetails>
                         </Accordion>
+                        </Box>
                     </DialogContent>
+                    {!editingLocked && <SubmitNotice label="re-assessment" />}
                     <DialogActions sx={{ px: 3, py: 2 }}>
                         <Button onClick={closeModal} disabled={isSaving}>
-                            Cancel
+                            {editingLocked ? 'Close' : 'Cancel'}
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="contained"
-                            startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
-                            disabled={isSaving || !clientID}
-                        >
-                            {isSaving ? 'Saving...' : editingID ? 'Save Changes' : 'Save Re-Assessment'}
-                        </Button>
+                        {!editingLocked && (
+                            <>
+                                <Button
+                                    type="submit"
+                                    variant="outlined"
+                                    startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
+                                    disabled={isSaving || !clientID}
+                                >
+                                    {isSaving ? 'Saving...' : 'Save Progress'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="contained"
+                                    startIcon={<LockIcon />}
+                                    onClick={(e) => handleSubmit(e, true)}
+                                    disabled={isSaving || !clientID}
+                                >
+                                    Submit
+                                </Button>
+                            </>
+                        )}
                     </DialogActions>
                 </form>
             </Dialog>
 
-            {/* Delete Confirmation */}
-            <Dialog open={!!pendingDelete} onClose={() => !deleting && setPendingDelete(null)}>
-                <DialogTitle>Delete Re-Assessment?</DialogTitle>
-                <DialogContent>
-                    <DialogContentText>
-                        This will permanently delete the re-assessment dated{' '}
-                        {formatDate(pendingDelete?.dateLastReAssess || pendingDelete?.createdAt)}. This cannot be undone.
-                    </DialogContentText>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setPendingDelete(null)} disabled={deleting}>Cancel</Button>
-                    <Button
-                        color="error"
-                        variant="contained"
-                        onClick={handleConfirmDelete}
-                        disabled={deleting}
-                        startIcon={deleting ? <CircularProgress size={18} color="inherit" /> : <DeleteIcon />}
-                    >
-                        Delete
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            {/* Delete (with a reason) and Unlock */}
+            <ReasonDialog
+                open={!!pendingDelete}
+                action="delete"
+                label={isRecordSubmitted(pendingDelete) ? 'submitted re-assessment' : 're-assessment'}
+                onConfirm={handleConfirmDelete}
+                onClose={() => setPendingDelete(null)}
+            />
+            <ReasonDialog
+                open={unlockOpen}
+                action="unlock"
+                label="re-assessment"
+                onConfirm={handleUnlock}
+                onClose={() => setUnlockOpen(false)}
+            />
         </Paper>
     );
 };

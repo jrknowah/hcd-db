@@ -59,6 +59,7 @@ import BioSocial from './BioSocial';
 import MentalHealth from './MentalHealth';
 import ReAssessment from './ReAssessment';
 import MentalArchive from './MentalArchive';
+import { useTabFromLink } from '../../hooks/useTabFromLink';
 
 const AssessCarePlans = () => {
     const dispatch = useDispatch();
@@ -71,7 +72,8 @@ const AssessCarePlans = () => {
         useMockData 
     } = useSelector((state) => state.assessCarePlans || {});
 
-    const [activeTab, setActiveTab] = useState(0);
+    const tabFromLink = useTabFromLink();
+    const [activeTab, setActiveTab] = useState(tabFromLink ?? 0);
 
     // ✅ FIX: When the selected client changes, wipe ALL Section 3 Redux state
     // BEFORE the per-form fetches kick in. Without this, switching clients

@@ -3,6 +3,14 @@
 const BRAND_THEMES = { teal: 'HOPE_TEAL_THEME', blue: 'BLUE_THEME' };
 const brand = (import.meta.env.VITE_BRAND || 'teal').toLowerCase();
 
+// Organization named in the Section 2 consent and policy forms, per deployment:
+// VITE_ORG_NAME (full name) and VITE_ORG_SHORT_NAME (as in "Holliday's staff").
+// Defaults keep the current wording. Changing them changes the text clients
+// sign, so treat a change like any other change to the legal wording.
+const envText = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
+export const ORG_NAME = envText(import.meta.env.VITE_ORG_NAME, "Holliday's Helping Hands");
+export const ORG_SHORT_NAME = envText(import.meta.env.VITE_ORG_SHORT_NAME, "Holliday's");
+
 const config = {
     activeDir: 'ltr', // This can be ltr or rtl
     activeMode: 'light', // This can be light or dark

@@ -166,6 +166,18 @@ app.use((req, res, next) => {
   next();
 });
 
+// Every /api route below needs a signed-in user (health checks and the
+// /api/auth endpoints excepted), and a clientID in the query or JSON body must
+// be at one of the user's sites. ':clientID' URL parameters are checked by each
+// router (router.param in the route files). See middleware/apiAuthGate.js and
+// middleware/clientSiteAccess.js.
+app.use('/api', require('./middleware/apiAuthGate.js').createApiAuthGate(authMiddleware));
+app.use('/api', require('./middleware/clientSiteAccess.js').clientSiteFromRequest);
+
+// Who viewed or changed which client's chart: one dbo.AuditLog row per
+// client-data request, written after the response (middleware/accessAudit.js)
+app.use('/api', require('./middleware/accessAudit.js').createAccessAudit());
+
 // A readmitted client's previous stays ('<clientID>~<n>') are read-only
 app.use('/api', require('./middleware/priorStayReadOnly.js'));
 
@@ -1028,6 +1040,15 @@ try {
   console.log('✅ Exit Form router loaded');
 } catch (err) {
   console.log('⚠️  Could not load exitForm.js:', err.message);
+}
+
+// DASHBOARD "MY DUE ITEMS" WORKLIST (documentation due for clients at the user's sites)
+try {
+  const worklistRouter = require('./routes/worklist.js');
+  app.use('/api/worklist', authMiddleware, worklistRouter);
+  console.log('✅ Due items worklist router loaded');
+} catch (err) {
+  console.log('⚠️  Could not load worklist.js:', err.message);
 }
 
 // SECTION 5 NURSING ARCHIVE UPLOADERS (who uploaded each file; DB + AuditLog)

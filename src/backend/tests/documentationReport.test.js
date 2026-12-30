@@ -11,6 +11,7 @@ const request = require('supertest');
 let rows;
 let failing;
 let audit;
+let sqlByTable = {};
 
 const tableOf = (q) => {
   if (/INSERT INTO dbo\.AuditLog/.test(q)) return 'AuditLog';
@@ -25,6 +26,7 @@ const fakePool = {
       input(name, _type, value) { inputs[name] = value; return req; },
       async query(q) {
         const table = tableOf(q);
+        sqlByTable[table] = q;
         if (table === 'AuditLog') { audit.push(inputs); return { recordset: [] }; }
         if (failing.has(table)) throw new Error(`Invalid object name '${table}'`);
         return { recordset: rows[table] || [] };
@@ -241,6 +243,31 @@ describe('GET /api/admin/documentation/:area', () => {
       const { items } = (await buildReport(fakePool, 'behavioral')).clients[0];
       expect(items.reassessment.status).toBe('overdue');
       expect(items.assessmentPlan.status).toBe('overdue');
+    });
+
+    it('requires a Section 6 case manager IDT note every 90 days', async () => {
+      rows.Clients = [client('C1', 60), client('C2', 200), client('C3', 200), client('C4', 200)];
+      rows.IDTCaseManager = [
+        { clientID: 'C2', total: 1, lastAt: daysAgo(80) },
+        { clientID: 'C3', total: 1, lastAt: daysAgo(100) },
+      ];
+      const report = await buildReport(fakePool, 'behavioral');
+      expect(report.checks.find((c) => c.key === 'caseManagerIdt')).toMatchObject({ section: 6 });
+      const item = (id) => report.clients.find((c) => c.clientID === id).items.caseManagerIdt;
+      expect(item('C1').status).toBe('pending'); // first note has 90 days
+      expect(item('C2').status).toBe('ok');
+      expect(item('C3')).toMatchObject({ status: 'overdue', detail: 'Last updated 100 days ago (every 90 days expected)' });
+      expect(item('C4').status).toBe('missing');
+    });
+
+    it('counts only non-deleted case manager IDT notes and flags unsubmitted ones (FI-007)', async () => {
+      rows.Clients = [client('C1', 200)];
+      rows.IDTCaseManager = [{ clientID: 'C1', total: 2, drafts: 1, lastAt: daysAgo(5) }];
+      const report = await buildReport(fakePool, 'behavioral');
+      const item = report.clients.find((c) => c.clientID === 'C1').items.caseManagerIdt;
+      expect(item).toMatchObject({ status: 'incomplete', detail: '1 note not submitted' });
+      expect(sqlByTable.IDTCaseManager).toMatch(/WHERE active = 1/);
+      expect(sqlByTable.ReassessmentData).toMatch(/WHERE active = 1/);
     });
 
     it('requires two encounter notes last week and flags draft notes and care plans', async () => {

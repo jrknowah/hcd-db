@@ -61,6 +61,7 @@ import {
   selectSaveSuccess,
   selectUnsavedChanges
 } from '../../backend/store/slices/authSigSlice';
+import { ORG_NAME, ORG_SHORT_NAME } from '../../context/config';
 
 // Grievance policy sections
 const GRIEVANCE_SECTIONS = [
@@ -69,17 +70,17 @@ const GRIEVANCE_SECTIONS = [
     title: 'Grievance Policy & Client Rights',
     icon: PolicyIcon,
     content: {
-      overview: "Holliday's Helping Hands Clients have the right to express their dissatisfaction relating to perceived:",
+      overview: `${ORG_NAME} Clients have the right to express their dissatisfaction relating to perceived:`,
       rights: [
         'Unfair or inequitable administration of program policies',
-        "Unfair or inequitable treatment or services from Holliday's Helping Hands",
+        `Unfair or inequitable treatment or services from ${ORG_NAME}`,
         'Inadequate program services and/or building conditions',
         'Denial of services',
-        "Inappropriate behavior on the part of Holliday's Helping Hands staff or Clients",
+        `Inappropriate behavior on the part of ${ORG_NAME} staff or Clients`,
         'Discrimination related to race, disability, ethnicity, sex, age, religion, sexual orientation or family status',
         'Termination of services (if applicable)'
       ],
-      commitment: "Every reasonable effort will be made by Holliday's Helping Hands staff and management to resolve any questions or concerns at the time they arise by initiating discussion. If the problem cannot be resolved to the Client's satisfaction, she/he may initiate a grievance.",
+      commitment: `Every reasonable effort will be made by ${ORG_NAME} staff and management to resolve any questions or concerns at the time they arise by initiating discussion. If the problem cannot be resolved to the Client's satisfaction, she/he may initiate a grievance.`,
       protection: "An individual will not be faulted, nor will any retaliatory action be taken, for the filing of a grievance. Grievance information will be treated discreetly and confidentially."
     }
   },
@@ -88,11 +89,11 @@ const GRIEVANCE_SECTIONS = [
     title: 'Grievance Review & Investigation Process',
     icon: ProcessIcon,
     content: {
-      overview: "Holliday's staff are responsible for ensuring that Holliday's Helping Hands Clients know and understand agency grievance procedures.",
+      overview: `${ORG_SHORT_NAME} staff are responsible for ensuring that ${ORG_NAME} Clients know and understand agency grievance procedures.`,
       steps: [
         {
           title: 'Posted Procedures',
-          description: "A copy of the grievance procedure will be posted at all Holliday's Helping Hands sites."
+          description: `A copy of the grievance procedure will be posted at all ${ORG_NAME} sites.`
         },
         {
           title: 'Initial Resolution',
@@ -129,10 +130,10 @@ const GRIEVANCE_SECTIONS = [
       overview: "If the client is not satisfied with the decision of the investigating Department Head and feels that the grievance is unresolved, additional options are available.",
       process: [
         'The client may request in writing a review of the grievance with an outside dispute resolution service (mediator).',
-        "Such mediator shall be selected and agreed upon by the complainant and Holliday's Helping Hands.",
+        `Such mediator shall be selected and agreed upon by the complainant and ${ORG_NAME}.`,
         'Mediation shall take place within 48 hours of the meeting between the complainant and the investigating Department Head.',
         'An impartial mediator shall be selected and the mediation governed according to the rules of dispute resolution.',
-        "The decision of the mediator shall be final and binding, and there shall be no further appeal avenues available to the complainant or Holliday's Helping Hands."
+        `The decision of the mediator shall be final and binding, and there shall be no further appeal avenues available to the complainant or ${ORG_NAME}.`
       ],
       responsibilities: [
         'When a grievance has not been resolved internally and request for outside dispute resolution is made, the Department Head shall contact the agreed upon dispute resolution service.',
@@ -167,12 +168,12 @@ const GRIEVANCE_SECTIONS = [
       ],
       employeeGrievances: [
         'The Director of Administrative Services will review the facts, investigation report and the determination of all grievance complaints relating to clients versus employee involvement.',
-        "Employees submitting a grievance and/or complaint unrelated to clients or customers should follow the policies set forth within the Holliday's Helping Hands Handbook."
+        `Employees submitting a grievance and/or complaint unrelated to clients or customers should follow the policies set forth within the ${ORG_NAME} Handbook.`
       ],
       documentation: [
         'The Assistant to the CEO will update the log noting the determination; date completed and if any follow up is needed.',
         "Copies of the determination will be forwarded to: 1) the Manager deemed responsible for the area or subject being grieved, 2) the Associate Director of the client's residential program, 3) the Advocate who will notify the client if available, 4) the Department Head/Director, and 5) the Director of Administrative Services.",
-        "For any grievances alleging misconduct, inappropriate behavior by Holliday's staff, a copy of the determination will be forwarded to the Director of Human Resources and Chief Operating Officer.",
+        `For any grievances alleging misconduct, inappropriate behavior by ${ORG_SHORT_NAME} staff, a copy of the determination will be forwarded to the Director of Human Resources and Chief Operating Officer.`,
         'Grievance complaint forms and subsequent determinations shall be maintained in a confidential locked file cabinet located in the area of the executive offices.',
         'These files shall be made accessible to LAHSA upon request.'
       ]
@@ -189,7 +190,7 @@ const GRIEVANCE_SECTIONS = [
         'All staff will be notified of policy updates resulting from grievance reviews.'
       ],
       commitment: [
-        "Holliday's Helping Hands is committed to continuous improvement of services and policies.",
+        `${ORG_NAME} is committed to continuous improvement of services and policies.`,
         'Client feedback through the grievance process helps us serve you better.',
         'We value your input and take all concerns seriously.'
       ]
@@ -853,7 +854,7 @@ const ClientGrievances = forwardRef(({
         </Typography>
         <Typography variant="body2">
           If you need assistance understanding this policy or filing a grievance, 
-          please speak with any Holliday's Helping Hands staff member. We are here to help ensure your concerns are addressed appropriately.
+          please speak with any {ORG_NAME} staff member. We are here to help ensure your concerns are addressed appropriately.
         </Typography>
       </Alert>
 

@@ -41,6 +41,7 @@ import {
   selectSaving,
   selectSaveSuccess
 } from '../../backend/store/slices/authSigSlice';
+import { ORG_NAME } from '../../context/config';
 
 // ✅ UPDATED: Wrapped with forwardRef to work with FormModal
 const ConsentForTreatment = forwardRef(({ clientID: propClientID, title, formType = 'consentTreatment' }, ref) => {
@@ -283,11 +284,11 @@ const ConsentForTreatment = forwardRef(({ clientID: propClientID, title, formTyp
         </Typography>
 
         <Typography variant="body1" sx={{ mb: 2, lineHeight: 1.7 }}>
-          I, the undersigned client, consent to and authorize medical/mental health services from Holliday's Helping Hands.
+          I, the undersigned client, consent to and authorize medical/mental health services from {ORG_NAME}.
         </Typography>
 
         <Typography variant="body1" sx={{ mb: 3, lineHeight: 1.7 }}>
-          As a patient of Holliday's Helping Hands, I am eligible for a wide range of services which may include but are not limited to case management, advocacy, counseling, medication management, psychiatric services, vocational training/services, laboratory tests, money management and other appropriate services.
+          As a patient of {ORG_NAME}, I am eligible for a wide range of services which may include but are not limited to case management, advocacy, counseling, medication management, psychiatric services, vocational training/services, laboratory tests, money management and other appropriate services.
         </Typography>
 
         {/* Voluntary Services Section */}
@@ -497,7 +498,7 @@ const ConsentForTreatment = forwardRef(({ clientID: propClientID, title, formTyp
         </Box>
 
         <Typography variant="body2" sx={{ mb: 2, lineHeight: 1.7 }}>
-          Holliday's Helping Hands staff will act to ensure the safety of all concerned and may notify the appropriate persons/legal authorities. More detailed information about the use of my Personal Health Information is included in the Serenity Recuperative Care Notice of Privacy Practices which I will also read and sign.
+          {ORG_NAME} staff will act to ensure the safety of all concerned and may notify the appropriate persons/legal authorities. More detailed information about the use of my Personal Health Information is included in the Serenity Recuperative Care Notice of Privacy Practices which I will also read and sign.
         </Typography>
 
         <Divider sx={{ my: 3 }} />

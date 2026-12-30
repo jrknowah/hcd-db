@@ -36,6 +36,7 @@ import CmNoteArchive from "./CmNoteArchive";
 import { useClientPersistence } from '../../hooks/useClientPersistence';
 import ClientInfoBanner from '../../components/shared/ClientInfoBanner';
 import { getWeeklyNoteCompliance, NOTES_PER_WEEK } from '../../utils/noteCompliance';
+import { useTabFromLink } from '../../hooks/useTabFromLink';
 import {
   fetchCarePlans,
   setCurrentClient as setCarePlanClient
@@ -53,7 +54,8 @@ import {
 const ClientProgress = () => {
   const dispatch = useDispatch();
   const { clientID, client: selectedClient, hasClient } = useClientPersistence();
-  const [activeTab, setActiveTab] = useState(0);
+  const tabFromLink = useTabFromLink();
+  const [activeTab, setActiveTab] = useState(tabFromLink ?? 0);
   const [isLoading, setIsLoading] = useState(false);
 
   // ✅ Get Redux state - safely handle undefined/null

@@ -149,31 +149,7 @@ const corsOptions = {
   maxAge: 600 // 10 minutes
 };
 
-// ✅ Audit logging middleware
-const auditLog = (req, res, next) => {
-  const startTime = Date.now();
-  
-  // Log after response
-  res.on('finish', () => {
-    const duration = Date.now() - startTime;
-    
-    // Log important operations
-    if (req.method !== 'GET' || res.statusCode >= 400) {
-      console.log('📝 Audit Log:', {
-        timestamp: new Date().toISOString(),
-        method: req.method,
-        path: req.path,
-        statusCode: res.statusCode,
-        duration: `${duration}ms`,
-        ip: req.ip,
-        userAgent: req.get('user-agent'),
-        user: req.user?.id || 'anonymous',
-      });
-    }
-  });
-  
-  next();
-};
+// Request auditing: see middleware/accessAudit.js (writes dbo.AuditLog).
 
 // ✅ Error handling middleware
 const errorHandler = (err, req, res, next) => {
@@ -232,7 +208,6 @@ module.exports = {
   sanitizeInput,
   validateRequest,
   corsOptions,
-  auditLog,
   errorHandler,
   requestSizeLimits,
   requestTimeout

@@ -9,6 +9,8 @@ const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
 
 const router = express.Router();
+const { clientSiteParam } = require('../middleware/clientSiteAccess');
+router.param('clientID', clientSiteParam); // only clients at the user's sites
 
 // "Last activity" = the later of createdAt and updatedAt (updatedAt may be NULL)
 const LAST_AT = 'CASE WHEN updatedAt > createdAt THEN updatedAt ELSE createdAt END';

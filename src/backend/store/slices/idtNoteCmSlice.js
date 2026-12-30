@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { httpError } from '../../../utils/section5Lock';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
 
@@ -64,7 +65,8 @@ export const addIDTCaseManagerNote = createAsyncThunk(
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        // Keep the server's message (e.g. 409: the note is submitted and locked)
+        throw await httpError(response);
       }
 
       const data = await response.json();
@@ -93,7 +95,8 @@ export const editIDTCaseManagerNote = createAsyncThunk(
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        // Keep the server's message (e.g. 409: the note is submitted and locked)
+        throw await httpError(response);
       }
 
       const data = await response.json();
@@ -106,19 +109,24 @@ export const editIDTCaseManagerNote = createAsyncThunk(
   }
 );
 
-// Delete IDT Case Manager note
+// Delete (soft) an IDT Case Manager note: { idtCMID, reason }. A reason is
+// required; submitted notes can only be deleted by IT Admin / Level 1.
 export const deleteIDTCaseManagerNote = createAsyncThunk(
   'idtCaseManager/deleteNote',
-  async (idtCMID, { rejectWithValue }) => {
+  async (arg, { rejectWithValue }) => {
+    const { idtCMID, reason } = typeof arg === 'object' && arg !== null ? arg : { idtCMID: arg };
     try {
       console.log(`📡 Deleting IDT Case Manager note: ${idtCMID}`);
       
       const response = await fetch(`${API_BASE_URL}/api/idt-case-manager/${idtCMID}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        // Keep the server's message (e.g. 409: the note is submitted and locked)
+        throw await httpError(response);
       }
 
       const data = await response.json();

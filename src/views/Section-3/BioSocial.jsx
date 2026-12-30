@@ -38,11 +38,17 @@ import {
     Save as SaveIcon,
     Person as PersonIcon,
     BugReport as BugIcon,
-    Label
+    Label,
+    Lock as LockIcon
 } from '@mui/icons-material';
 import { useDispatch, useSelector } from "react-redux";
 import axios from 'axios';
 import logUserAction from "../../backend/config/logAction";
+import { selectUserRoles } from "../../backend/store/slices/authSlice";
+import { canUnlockRecords, isRecordSubmitted, unlockBioSocial } from "../../utils/recordLifecycle";
+import { LifecycleStatusChip, LockedBanner, ReasonDialog, SubmitNotice } from "../../components/shared/RecordLifecycle";
+
+const SUBMIT_CONFIRM = "Submit the Bio-Social assessment? It will be marked Complete and locked; only an IT Admin or Level 1 user can unlock it.";
 
 // Import your existing data arrays
 import {
@@ -136,7 +142,13 @@ const BioSocial = () => {
     const [localMockClient, setLocalMockClient] = useState(null);
     const [debugMode, setDebugMode] = useState(false);
     const [saveStatus, setSaveStatus] = useState(null);
-    const [loading, setLoading] = useState(false);
+ const [loading, setLoading] = useState(false);
+    // Lock state of the saved assessment (null until one exists)
+    const [record, setRecord] = useState(null);
+    const [unlockOpen, setUnlockOpen] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
+    const canUnlock = canUnlockRecords(useSelector(selectUserRoles));
+    const locked = !!record && isRecordSubmitted(record);
     
     // ✅ Use selectedClient or local mock client
     const currentClient = selectedClient || localMockClient;
@@ -164,6 +176,7 @@ const BioSocial = () => {
         if (currentClient?.clientID) {
             setBioSocialForm(emptyBioSocialForm());
             setSaveStatus(null);
+            setRecord(null);
         }
     }, [currentClient?.clientID]);
 
@@ -174,6 +187,7 @@ const BioSocial = () => {
             axios.get(`${HCD_API}/bio-social/${currentClient.clientID}`)
                 .then((res) => {
                     if (res.data) {
+                        setRecord(res.data);
                         // ✅ Build a fresh form from empty + server data — NEVER spread the
                         // existing bioSocialForm here. Spreading would re-introduce values
                         // from a previously-loaded client.
@@ -199,7 +213,7 @@ const BioSocial = () => {
                     setLoading(false);
                 });
         }
-    }, [currentClient?.clientID]);
+    }, [currentClient?.clientID, reloadKey]);
 
     // ✅ Handle Input Change
     const handleChange = (e) => {
@@ -216,8 +230,11 @@ const BioSocial = () => {
     };
 
     // ✅ Handle Form Submission
-    const handleSubmit = async (e) => {
+ // submit = true marks the assessment Complete and locks it
+    const handleSubmit = async (e, submit = false) => {
         e.preventDefault();
+        if (locked) return;
+        if (submit && !window.confirm(SUBMIT_CONFIRM)) return;
         
         if (!currentClient) {
             setSaveStatus({ type: 'error', message: "No client selected!" });
@@ -242,7 +259,8 @@ const BioSocial = () => {
                 clientCommunication: Array.isArray(bioSocialForm.clientCommunication) ? 
                     bioSocialForm.clientCommunication.map(item => typeof item === 'string' ? item : item.value).join(", ") : 
                     bioSocialForm.clientCommunication,
-                clientID: currentClient.clientID
+                clientID: currentClient.clientID,
+                submit
             };
 
             await axios.post(`${HCD_API}/bio-social/${currentClient.clientID}`, formDataToSend);
@@ -253,11 +271,15 @@ const BioSocial = () => {
                 });
             }
             
-            setSaveStatus({ type: 'success', message: "✅ Client Bio-Social Data Saved Successfully!" });
+            setSaveStatus({ type: 'success', message: submit
+                ? "✅ Bio-Social assessment submitted and locked."
+                : "✅ Progress saved. The assessment is still a draft." });
             setLoading(false);
+            setReloadKey(k => k + 1);
         } catch (error) {
             console.error("❌ Error saving bio-social data:", error);
-            setSaveStatus({ type: 'error', message: "Failed to save client bio-social data." });
+            const serverMessage = error.response?.data?.message;
+            setSaveStatus({ type: 'error', message: serverMessage || "Failed to save client bio-social data." });
             setLoading(false);
         }
     };
@@ -350,6 +372,7 @@ const BioSocial = () => {
                 </Typography>
                 <Typography variant="subtitle1" color="textSecondary" gutterBottom>
                     Comprehensive assessment for {currentClient.clientName} ({currentClient.clientID})
+                    {record && <Box component="span" sx={{ ml: 1 }}><LifecycleStatusChip record={record} /></Box>}
                 </Typography>
                 
                 {/* Progress Overview */}
@@ -404,7 +427,22 @@ const BioSocial = () => {
 
             {/* Form Content */}
             <Box sx={{ p: 3 }}>
-                <form onSubmit={handleSubmit}>
+                {locked && (
+                    <LockedBanner
+                        label="Bio-Social assessment"
+                        record={record}
+                        canUnlock={canUnlock}
+                        onUnlock={() => setUnlockOpen(true)}
+                    />
+                )}
+                {!locked && record?.unlockedAt && (
+                    <Alert severity="warning" sx={{ mb: 2 }}>
+                        Unlocked by {record.unlockedBy} on {new Date(record.unlockedAt).toLocaleString()}. Submit it again to re-lock it.
+                    </Alert>
+                )}
+                <form onSubmit={(e) => handleSubmit(e, false)}>
+                    {/* A submitted assessment is read-only */}
+                    <Box component="fieldset" disabled={locked} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
                     
                     {/* Financial Screening Section */}
                     <Accordion defaultExpanded>
@@ -810,16 +848,43 @@ const BioSocial = () => {
                         </AccordionDetails>
                     </Accordion>
 
-                    {/* Save Button */}
-                    <Box sx={{ mt: 4, display: 'flex', justifyContent: 'center' }}>
-                        <Button type="submit" variant="contained" size="large"
-                            startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
-                            disabled={loading || !currentClient}
-                            sx={{ minWidth: 200, py: 1.5 }}>
-                            {loading ? 'Saving...' : 'Save Bio-Social Data'}
-                        </Button>
                     </Box>
+
+                    {/* Save Progress / Submit */}
+                    {!locked && (
+                        <>
+                            <Box sx={{ mt: 4, display: 'flex', justifyContent: 'center', gap: 2 }}>
+                                <Button type="submit" variant="outlined" size="large"
+                                    startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
+                                    disabled={loading || !currentClient}
+                                    sx={{ minWidth: 200, py: 1.5 }}>
+                                    {loading ? 'Saving...' : 'Save Progress'}
+                                </Button>
+                                <Button type="button" variant="contained" size="large"
+                                    startIcon={<LockIcon />}
+                                    onClick={(e) => handleSubmit(e, true)}
+                                    disabled={loading || !currentClient}
+                                    sx={{ minWidth: 200, py: 1.5 }}>
+                                    Submit
+                                </Button>
+                            </Box>
+                            <Box sx={{ textAlign: 'center', mt: 1 }}>
+                                <SubmitNotice label="assessment" />
+                            </Box>
+                        </>
+                    )}
                 </form>
+                <ReasonDialog
+                    open={unlockOpen}
+                    action="unlock"
+                    label="Bio-Social assessment"
+                    onConfirm={async (reason) => {
+                        await unlockBioSocial(currentClient.clientID, reason);
+                        setSaveStatus({ type: 'success', message: "✅ Bio-Social assessment unlocked. Submit it again when done." });
+                        setReloadKey(k => k + 1);
+                    }}
+                    onClose={() => setUnlockOpen(false)}
+                />
             </Box>
         </Paper>
     );

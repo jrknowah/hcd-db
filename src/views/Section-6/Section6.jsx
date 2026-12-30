@@ -55,6 +55,7 @@ import { section6List } from "../../data/arrayList";
 import IDTNoteCM from './IDTNoteCM';
 import PersonalInventory from './PersonalInventory';
 import MiscDoc from './MiscDoc';
+import { useTabFromLink } from '../../hooks/useTabFromLink';
 
 const Section6 = () => {
     const dispatch = useDispatch();
@@ -72,6 +73,12 @@ const Section6 = () => {
 
 
     // Hooks must run before any early return (Rules of Hooks).
+    // A link such as /Section6/<clientID>?tab=0 opens that tab
+    const tabFromLink = useTabFromLink();
+    useEffect(() => {
+        if (tabFromLink !== null) dispatch(setActiveTab(tabFromLink));
+    }, [tabFromLink, dispatch]);
+
     // ✅ FIXED: Proper data fetching on component mount
     useEffect(() => {
         if (clientID) {
