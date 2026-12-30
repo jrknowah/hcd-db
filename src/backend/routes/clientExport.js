@@ -433,9 +433,10 @@ const S2_FORM_CONFIGS = [
   { typeID: 'consentPhoto',     number: 14, label: 'Consent to Taking / Sharing Photograph',                                      sigField: 'consentPhotoSign1' },
   { typeID: 'housingAgreement', number: 15, label: 'Interim Housing (Shelter) Agreement',                                         sigField: 'housingAgreeeSign' },
   // Faith Haven only: exported for that site's clients, or once one is started
-  { typeID: 'occupancyAgreement', number: 17, label: 'Occupancy Agreement',             site: FAITH_HAVEN_SITE },
-  { typeID: 'moveInConfirmation', number: 18, label: 'Move-In Confirmation',            site: FAITH_HAVEN_SITE },
-  { typeID: 'participantExit',    number: 19, label: 'Participant Exit and Relocation', site: FAITH_HAVEN_SITE },
+  { typeID: 'occupancyAgreement', number: 17, label: 'Faith Haven - Exhibit B: Occupancy Agreement', site: FAITH_HAVEN_SITE },
+  { typeID: 'moveInConfirmation', number: 18, label: 'Faith Haven - Exhibit C: Move-In Confirmation', site: FAITH_HAVEN_SITE },
+  { typeID: 'participantExit',    number: 19, label: 'Faith Haven - Exhibit E: Participant Exit and Relocation', site: FAITH_HAVEN_SITE },
+  { typeID: 'paymentResponsibilities', number: 20, label: 'Faith Haven - Exhibit I: Payment Responsibilities', site: FAITH_HAVEN_SITE },
 ];
 
 // ─── Section 2 — Form-specific field renderers ───────────────────────────────
@@ -693,6 +694,7 @@ function s2_renderFaithHaven(formType) {
       section.blocks.forEach(block => {
         if (block.type === 'paragraph') { flush(); paragraph(block.text, block.bold); }
         else if (block.type === 'list') { flush(); block.items.forEach(item => paragraph(item, false, 12)); }
+        else if (block.type === 'initials') { flush(); paragraph(`[${display(block)}]  ${block.text}`, false, 12); }
         else if (block.type === 'multiline') { flush(); drawField(doc, block.label, display(block)); }
         else if (block.type === 'table') {
           flush();
@@ -716,6 +718,7 @@ const S2_FORM_RENDERERS = {
   occupancyAgreement: s2_renderFaithHaven('occupancyAgreement'),
   moveInConfirmation: s2_renderFaithHaven('moveInConfirmation'),
   participantExit:    s2_renderFaithHaven('participantExit'),
+  paymentResponsibilities: s2_renderFaithHaven('paymentResponsibilities'),
   orientation:      s2_renderOrientation,
   clientRights:     s2_renderClientRights,
   consentTreatment: s2_renderConsentTreatment,

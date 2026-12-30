@@ -1170,5 +1170,167 @@
         ]
       }
     ]
+  },
+  "paymentResponsibilities": {
+    "title": "Payment Responsibilities",
+    "exhibit": "Exhibit I: Enriched Residential Care Payment Responsibilities Form",
+    "intro": [
+      "(To be reviewed, completed and signed by the client and submitted with the referral packet/assessment)"
+    ],
+    "sections": [
+      {
+        "title": "Client",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "participantName",
+            "label": "Name of client",
+            "width": 12
+          }
+        ]
+      },
+      {
+        "title": "Payment Responsibilities",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Clients entering the Enriched Residential Care (ERC) program with income, including but not limited to Supplemental Security Income (SSI), are expected to use their income to pay for the monthly room and board rent at licensed residential care facilities."
+          },
+          {
+            "type": "paragraph",
+            "text": "Clients with income will retain the State-determined amount for Personal and Incidental expenses and use whatever remains of their monthly income toward the room and board rent."
+          },
+          {
+            "type": "paragraph",
+            "text": "Clients without income or whose income is not enough to cover the full monthly room and board rent amount will have the full or remaining portion owed to the facility paid by either the Department of Mental Health (DMH) ERC program or DMH's contracted Full-Service Partnership (FSP) program."
+          },
+          {
+            "type": "paragraph",
+            "text": "Clients without income are expected to work with their case managers and/or the Countywide Benefits Entitlement Services Team (C-BEST) to apply for SSI or the Cash Assistance Program for Immigrants (CAPI), unless it is determined by their case manager that the client is ineligible."
+          }
+        ]
+      },
+      {
+        "title": "Client Initials",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Review and initial next to each of the statements below indicating confirmation that you have reviewed and agree to each statement:",
+            "bold": true
+          },
+          {
+            "type": "initials",
+            "key": "initials1",
+            "label": "Initials, statement 1",
+            "text": "I understand that, if I receive an income, such as SSI, upon entering a licensed residential care facility, I will be expected to use my income for Personal and Incidental expenses up to the State-determined amount and use the remaining income to pay the monthly room and board rent.",
+            "signed": true
+          },
+          {
+            "type": "initials",
+            "key": "initials2",
+            "label": "Initials, statement 2",
+            "text": "I understand that, if I do not have an income upon entering a licensed residential care facility but later obtain SSI or another type of income, I will be expected to begin using my income for Personal and Incidental expenses and for paying the monthly room and board rent.",
+            "signed": true
+          },
+          {
+            "type": "initials",
+            "key": "initials3",
+            "label": "Initials, statement 3",
+            "text": "I agree to notify my case manager and/or licensed residential care facility operator of any changes to my income.",
+            "signed": true
+          },
+          {
+            "type": "initials",
+            "key": "initials4",
+            "label": "Initials, statement 4",
+            "text": "I understand that, if I have an income and refuse to pay my portion of the monthly room and board rent after my placement at a licensed residential care facility, I may be disenrolled from the ERC program.",
+            "signed": true
+          }
+        ]
+      },
+      {
+        "title": "Signature",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "By signing this form, I am confirming that I have had an opportunity to review the terms of this payment responsibilities form and agree to them.",
+            "bold": true
+          },
+          {
+            "type": "signature",
+            "key": "clientOrRepSignature",
+            "label": "Signature of client/individual/legal representative",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "clientOrRepSignDate",
+            "label": "Date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "paragraph",
+            "text": "If signed by someone other than the client, print name and state relationship and authority. Please also provide evidence to support your assertion that you may sign on the client's behalf."
+          },
+          {
+            "type": "text",
+            "key": "signerName",
+            "label": "Printed name (if not the client)",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "signerAuthority",
+            "label": "Relationship and authority",
+            "width": 6
+          }
+        ]
+      }
+    ],
+    "required": [
+      {
+        "label": "Name of client",
+        "anyOf": [
+          "participantName"
+        ]
+      },
+      {
+        "label": "Initials, statement 1",
+        "anyOf": [
+          "initials1"
+        ]
+      },
+      {
+        "label": "Initials, statement 2",
+        "anyOf": [
+          "initials2"
+        ]
+      },
+      {
+        "label": "Initials, statement 3",
+        "anyOf": [
+          "initials3"
+        ]
+      },
+      {
+        "label": "Initials, statement 4",
+        "anyOf": [
+          "initials4"
+        ]
+      },
+      {
+        "label": "Signature",
+        "anyOf": [
+          "clientOrRepSignature"
+        ]
+      },
+      {
+        "label": "Date",
+        "anyOf": [
+          "clientOrRepSignDate"
+        ]
+      }
+    ]
   }
 }

@@ -406,7 +406,8 @@ const createEmptyForms = () => ({
     calaimVerbalOptIn: {},
     occupancyAgreement: {},
     moveInConfirmation: {},
-    participantExit: {}
+    participantExit: {},
+    paymentResponsibilities: {}
 });
 
 // ✅ Initial State

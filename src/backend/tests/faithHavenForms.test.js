@@ -105,6 +105,16 @@ describe('Faith Haven', () => {
     expect(inserts[1]).toMatchObject({ formType: 'moveInConfirmation', status: 'in_progress' });
   });
 
+  it('needs all four initials on the payment form, and clears them on unlock', () => {
+    const payment = {
+      participantName: 'Jane Client', initials1: 'JC', initials2: 'JC', initials3: 'JC', initials4: 'JC',
+      clientOrRepSignature: 'Jane Client', clientOrRepSignDate: '2026-12-01',
+    };
+    expect(isFormComplete('paymentResponsibilities', payment)).toBe(true);
+    expect(isFormComplete('paymentResponsibilities', { ...payment, initials3: '' })).toBe(false);
+    expect(clearSignatureFields('paymentResponsibilities', payment)).toEqual({ participantName: 'Jane Client' });
+  });
+
   it('clears every signature and its date on unlock, keeping the answers', () => {
     const cleared = clearSignatureFields('occupancyAgreement', occupancy);
     expect(cleared).toEqual({ facilityName: 'Faith Haven', residentName: 'Jane Client', residentSSN: '123-45-6789' });
@@ -119,6 +129,11 @@ describe('Section 2 export', () => {
   it('lists them for Faith Haven clients even before they are started', async () => {
     clientSite = 'Faith Haven';
     expect(await exportedText()).toContain('Move-In Confirmation');
+  });
+
+  it('prints the initials beside each payment statement', async () => {
+    rows = [{ formType: 'paymentResponsibilities', status: 'in_progress', completionPercentage: 10, formData: JSON.stringify({ initials3: 'JC' }) }];
+    expect(await exportedText()).toContain('[JC]  I agree to notify my case manager');
   });
 
   it('prints the agreement text, answers and signatures, with the SSN masked', async () => {
