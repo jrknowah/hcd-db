@@ -335,7 +335,8 @@ export const hhhSiteList = [
     {id: "Casa Amore", value: "Casa Amore"},
     {id: "Eubanks", value: "Eubanks"},
     {id: "Heart Haven", value: "Heart Haven"},
-    {id: "Hope Haven", value: "Hope Haven"}
+    {id: "Hope Haven", value: "Hope Haven"},
+    {id: "Faith Haven", value: "Faith Haven"}
 ];
 
 export const section4List2 = [
@@ -371,7 +372,8 @@ export const hhhSiteList2 = [
     {value: "Casa Amore", label: "Casa Amore"},
     {value: "Eubanks", label: "Eubanks"},
     {value: "Heart Haven", label: "Heart Haven"},
-    {value: "Hope Haven", label: "Hope Haven"}
+    {value: "Hope Haven", label: "Hope Haven"},
+    {value: "Faith Haven", label: "Faith Haven"}
 
     // { v: '41st', label: '41st Street' },
     // { value: '97th', label: '97th Street' },

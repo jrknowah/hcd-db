@@ -403,7 +403,10 @@ const createEmptyForms = () => ({
     healthDisclosure: {},
     consentPhoto: {},
     housingAgreement: {},
-    calaimVerbalOptIn: {}
+    calaimVerbalOptIn: {},
+    occupancyAgreement: {},
+    moveInConfirmation: {},
+    participantExit: {}
 });
 
 // ✅ Initial State

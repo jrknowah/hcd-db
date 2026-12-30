@@ -30,6 +30,10 @@ const FORM_TEMPLATE_VERSIONS = {
   consentPhoto:      '1',
   housingAgreement:  '1',
   calaimVerbalOptIn: '1',
+  // Faith Haven housing forms (config/faithHavenForms.json)
+  occupancyAgreement: '1',
+  moveInConfirmation: '1',
+  participantExit:    '1',
 };
 
 const templateVersionFor = (formType) => FORM_TEMPLATE_VERSIONS[formType] || null;

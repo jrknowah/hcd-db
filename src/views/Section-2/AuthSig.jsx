@@ -82,6 +82,7 @@ import AuthUseDiscHMHInfo from './AuthUseDiscHMHInfo';
 import AuthSigArchive from './AuthSigArchive';
 import CalAIMVerbalOptIn from './Calaimverbaloptin';
 import ConsentStatusPanel from './ConsentStatusPanel';
+import FaithHavenForm from './FaithHavenForm';
 
 // Mock component for forms not yet implemented
 const MockComponent = ({ title, clientID }) => (
@@ -271,6 +272,42 @@ const FORM_CONFIGS = [
     priority: 'high',
     estimatedTime: '5 min',
     programs: ['ODR', 'HSH']
+  },
+  {
+    id: 'occupancyAgreement',
+    title: 'Occupancy Agreement',
+    description: 'Exhibit B: services, rates, facility policies and signatures for Faith Haven residents',
+    icon: HomeIcon,
+    component: FaithHavenForm,
+    hasLogo: false,
+    category: 'housing',
+    priority: 'high',
+    estimatedTime: '15 min',
+    programs: ['Faith Haven']
+  },
+  {
+    id: 'moveInConfirmation',
+    title: 'Move-In Confirmation',
+    description: 'Exhibit C: Enriched Residential Care move-in details for Faith Haven residents',
+    icon: AssignmentIcon,
+    component: FaithHavenForm,
+    hasLogo: false,
+    category: 'housing',
+    priority: 'high',
+    estimatedTime: '8 min',
+    programs: ['Faith Haven']
+  },
+  {
+    id: 'participantExit',
+    title: 'Participant Exit and Relocation',
+    description: 'Exhibit E: send to ERC within 72 hours when a Faith Haven resident exits or relocates',
+    icon: BusinessIcon,
+    component: FaithHavenForm,
+    hasLogo: false,
+    category: 'housing',
+    priority: 'low',
+    estimatedTime: '8 min',
+    programs: ['Faith Haven']
   }
 ];
 
@@ -332,6 +369,7 @@ const PROGRAM_COLORS = {
   JCM:   { bg: '#6a1b9a', fg: '#ffffff' },
   LAHSA: { bg: '#ef6c00', fg: '#ffffff' },
   JCOD:  { bg: '#283593', fg: '#ffffff' },
+  'Faith Haven': { bg: '#00695c', fg: '#ffffff' },
 };
 
 // ============================================================================

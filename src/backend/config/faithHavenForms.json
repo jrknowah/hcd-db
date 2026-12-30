@@ -1,0 +1,1174 @@
+{
+  "occupancyAgreement": {
+    "title": "Occupancy Agreement",
+    "exhibit": "Exhibit B: Occupancy Agreement Form",
+    "intro": [
+      "NOTE: THIS IS A GUIDE ONLY AND IS NOT TO BE USED AS AN ADMISSION AGREEMENT.",
+      "TO LICENSEE/APPLICANT: All community care facilities are required to have written admission agreement between the facility and each client/resident (or authorized representative) who is received for services pursuant to applicable sections of the California Code of Regulations, Title 22, Division 6. This form has been designed to serve as a sample admission agreement for residential facilities. Please use this sample agreement and applicable regulations to aid you in the development of an agreement which meets the needs of your facility and your clients/residents."
+    ],
+    "sections": [
+      {
+        "title": "1. Facility Information",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "facilityName",
+            "label": "Name of facility",
+            "width": 8
+          },
+          {
+            "type": "text",
+            "key": "facilityType",
+            "label": "Type of facility",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "facilityAddress",
+            "label": "Address",
+            "width": 5
+          },
+          {
+            "type": "text",
+            "key": "facilityCity",
+            "label": "City",
+            "width": 3
+          },
+          {
+            "type": "text",
+            "key": "facilityState",
+            "label": "State",
+            "width": 2
+          },
+          {
+            "type": "text",
+            "key": "facilityZip",
+            "label": "Zip code",
+            "width": 2
+          },
+          {
+            "type": "text",
+            "key": "facilityPhone",
+            "label": "Telephone",
+            "width": 4
+          },
+          {
+            "type": "paragraph",
+            "text": "is a residential care facility licensed by the State Department of Social Services. THE FACILITY IS A NON-MEDICAL CARE FACILITY WHICH NORMALLY IS NOT ALLOWED TO PROVIDE MEDICAL OR NURSING CARE."
+          }
+        ]
+      },
+      {
+        "title": "2. Basic Services",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "A. The licensee shall provide the following basic services for:"
+          },
+          {
+            "type": "text",
+            "key": "residentName",
+            "label": "Name of client/resident",
+            "width": 6
+          },
+          {
+            "type": "ssn",
+            "key": "residentSSN",
+            "label": "Social Security No. (optional)",
+            "width": 3
+          },
+          {
+            "type": "date",
+            "key": "residentDOB",
+            "label": "Birthdate",
+            "width": 3
+          },
+          {
+            "type": "paragraph",
+            "text": "1) BASIC GENERAL SERVICES:",
+            "bold": true
+          },
+          {
+            "type": "choice",
+            "key": "lodging",
+            "label": "(a) Lodging",
+            "width": 12,
+            "options": [
+              "Single room",
+              "Double room"
+            ]
+          },
+          {
+            "type": "list",
+            "items": [
+              "(b) Food Services: a. three nutritious meals daily and between meals nourishment or snack. b. Special diets if prescribed by a doctor.",
+              "(c) Laundry service.",
+              "(d) Cleaning of the client's/resident's room.",
+              "(e) Comfortable and suitable bed including fresh linen weekly or more often, if required.",
+              "(f) Plan, arrange and/or provide for transportation to medical and dental appointments.",
+              "(g) A planned activity program including arrangement for utilization of available community resources.",
+              "(h) Notification to family and other appropriate person/agency of client's resident's needs."
+            ]
+          },
+          {
+            "type": "paragraph",
+            "text": "2) BASIC PERSONAL SERVICES:",
+            "bold": true
+          },
+          {
+            "type": "list",
+            "items": [
+              "(a) Continuous observation, care and supervision, as required.",
+              "(b) Assistance with bathing and personal needs, as required.",
+              "(c) Assistance in meeting necessary medical and dental needs.",
+              "(d) Assistance, as needed, with taking prescribed medications in accordance with physician's instructions unless prohibited by law or regulations.",
+              "(e) Bedside care for minor temporary illnesses.",
+              "(f) Maintenance or supervision of client/resident cash resources or property, if necessary."
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "basicRateType",
+            "label": "B. The monthly rate for basic services is",
+            "width": 8,
+            "options": [
+              "Set amount",
+              "The SSI/SSP established rate",
+              "A government funded rate"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "basicRateAmount",
+            "label": "Amount ($)",
+            "width": 4
+          },
+          {
+            "type": "choice",
+            "key": "basicPaid",
+            "label": "C. Basic services are paid",
+            "width": 12,
+            "options": [
+              "In advance",
+              "In arrears"
+            ]
+          },
+          {
+            "type": "paragraph",
+            "text": "The basic monthly rate, as stated above, does not include additional charges for optional services provided by the facility. There is no obligation to purchase any of these services."
+          }
+        ]
+      },
+      {
+        "title": "3. Optional Services",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "A. The licensee will provide the following optional services:"
+          },
+          {
+            "type": "table",
+            "key": "optionalService",
+            "rows": 5,
+            "columns": [
+              "Service",
+              "For providing service (1)",
+              "For providing service (2)",
+              "Other"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "optionalRateTotal",
+            "label": "B. Total monthly rate for optional services ($)",
+            "width": 6
+          },
+          {
+            "type": "choice",
+            "key": "optionalPaid",
+            "label": "C. Optional services are paid",
+            "width": 6,
+            "options": [
+              "In advance",
+              "In arrears"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "4. Total Monthly Rate (Basic & Optional Services)",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "totalMonthlyRate",
+            "label": "Total monthly rate ($)",
+            "width": 6
+          }
+        ]
+      },
+      {
+        "title": "5. Eviction Procedures: Adult Residential Care Facility",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "A. The licensee/administrator of the facility may, upon thirty (30) days written notice to the client/resident, evict the client/resident for one or more of the following reasons:"
+          },
+          {
+            "type": "list",
+            "items": [
+              "1) Nonpayment of the rate for basic services within ten days of the due date;",
+              "2) Failure of the client/resident to comply with state or local law after receiving written notice of the alleged violation;",
+              "3) Failure of the client/resident to comply with the following written general policies of the facility which are for the purpose of making it possible for clients/residents to live together."
+            ]
+          },
+          {
+            "type": "multiline",
+            "key": "generalPolicies",
+            "label": "General policies of the facility",
+            "width": 12
+          },
+          {
+            "type": "list",
+            "items": [
+              "4) Inability of the licensee to meet the client's/resident's needs. Based upon a reassessment of the client's/resident's needs, conducted pursuant to applicable regulations, the licensee/administrator of the facility and the person who performs the assessment determine that the facility is not appropriate for the client/resident and the client/resident has been given the opportunity to relocate.",
+              "5) Change of use of the facility."
+            ]
+          },
+          {
+            "type": "paragraph",
+            "text": "B. The licensee/administrator of the facility may, upon obtaining prior and/or documented telephone approval from the licensing agency, evict the client/resident upon three (3) days written notice to quit. The licensing agency may grant approval for the eviction upon a finding of good cause. Good cause exists if the client/resident is engaging in behavior which is a threat to the mental and/or physical health or safety of himself/herself or to others in the facility."
+          },
+          {
+            "type": "paragraph",
+            "text": "C. The licensee/administrator of the facility shall, in addition to either serving thirty (30) days' notice or seeking approval from the Department and serving three (3) days' notice on the client/resident, notify or mail a copy of the notice to quit to the client's/resident's authorized representative, if any. Additionally, a written report of any eviction shall be sent to the licensing agency within five (5) days. The licensee/administrator of the facility shall set forth in the notice to quit the reasons relied upon for the eviction with specific facts to permit determination of the date, place, witnesses, and circumstances."
+          }
+        ]
+      },
+      {
+        "title": "6. Facility Visiting Policy",
+        "blocks": [
+          {
+            "type": "multiline",
+            "key": "visitingPolicy",
+            "label": "The visiting policy for this facility is",
+            "width": 12
+          }
+        ]
+      },
+      {
+        "title": "7. Discharge/Removal - Group Homes",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The licensee/administrator is responsible for policies and procedures for the child's discharge when he/she reaches age 18; after needs and services plan goals have been reached; when the needs and services plan has proven to be ineffective; when it has been determined that the child's continued placement in the facility is detrimental to the child or other children in the facility; or under other emergency circumstances when removed by an authorized representative."
+          }
+        ]
+      },
+      {
+        "title": "8. Notice of Rate Change",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "If rates are increased, the client/resident or authorized representative will be given at least 30 days' written notice of the change. However, clients/residents whose care is funded at rates prescribed by government funded programs may have the basic rate change effective on the operative date of any rate change made in that program without notice."
+          }
+        ]
+      },
+      {
+        "title": "9. Monthly Rate",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The total monthly rate set forth in the admission agreement will be prorated on a daily basis upon the client's/resident's admission to or departure from the facility during the month."
+          }
+        ]
+      },
+      {
+        "title": "10. Refund Policy",
+        "blocks": [
+          {
+            "type": "multiline",
+            "key": "refundPolicy",
+            "label": "Refund policy for this facility is",
+            "width": 12
+          }
+        ]
+      },
+      {
+        "title": "11. Temporary Absence",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "If client/resident leaves the facility temporarily, the holding rate for his/her room is the same as Item 2 or the amount below per day."
+          },
+          {
+            "type": "text",
+            "key": "holdingRate",
+            "label": "Holding rate per day ($)",
+            "width": 4
+          }
+        ]
+      },
+      {
+        "title": "12. Personal Property",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The licensee will not be responsible for any cash resources, valuables or personal property brought into the facility unless these items are delivered to the licensee/administrator for safeguarding."
+          }
+        ]
+      },
+      {
+        "title": "13. Client/Resident Responsibilities",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "responsibleParty",
+            "label": "Name of client/resident or authorized representative",
+            "width": 12
+          },
+          {
+            "type": "paragraph",
+            "text": "will:"
+          },
+          {
+            "type": "choice",
+            "key": "residentPays",
+            "label": "A. Pay the basic monthly rate",
+            "width": 6,
+            "options": [
+              "In advance",
+              "In arrears"
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "purchaseOptional",
+            "label": "B. Purchase the above listed optional services",
+            "width": 6,
+            "options": [
+              "Will",
+              "Will not"
+            ]
+          },
+          {
+            "type": "list",
+            "items": [
+              "C. Cooperate with the general policies of the facility that make it possible for clients/residents to live together.",
+              "D. Not bring medications, special foods, or beverages into the facility without the knowledge of the administrator.",
+              "E. Not be destructive of the property of the facility or other clients/residents.",
+              "F. Provide two weeks' notice of intent to move from the facility unless the client's/resident's physical condition prevents this being done."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "14. Regulations",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "California Code of Regulations Section 80068(b)(6) - addresses the admission agreement requirement. The right of the licensing agency to perform the inspection duties is contained in Section 80044(a)(b)(c) and (d)."
+          }
+        ]
+      },
+      {
+        "title": "15. Funding Source",
+        "blocks": [
+          {
+            "type": "choice",
+            "key": "fundingSource",
+            "label": "The client's/resident's funding source is (response is optional)",
+            "width": 12,
+            "options": [
+              "Private source",
+              "SSI/SSP established rate",
+              "Government funded"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "16. Acknowledgment",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The signature of the \"Client/Resident or Authorized Representative\" below indicates that he/she has read, or had read and explained to him/her, the provisions of this agreement voluntarily."
+          }
+        ]
+      },
+      {
+        "title": "17. Parties to This Agreement",
+        "blocks": [
+          {
+            "type": "signature",
+            "key": "residentSignature",
+            "label": "Client/resident signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "residentSignDate",
+            "label": "Client/resident date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "signature",
+            "key": "licenseeSignature",
+            "label": "Licensee/administrator signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "licenseeSignDate",
+            "label": "Licensee/administrator date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "signature",
+            "key": "authorizedRepSignature",
+            "label": "Authorized representative signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "authorizedRepSignDate",
+            "label": "Authorized representative date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "list",
+            "items": [
+              "Admission agreements and any attachments shall be completed and signed in duplicate.",
+              "One copy to be retained by the residential facility.",
+              "One copy to be given to the resident or resident's responsible person."
+            ]
+          },
+          {
+            "type": "date",
+            "key": "dischargedDate",
+            "label": "Date client/resident was discharged",
+            "width": 6
+          }
+        ]
+      }
+    ],
+    "required": [
+      {
+        "label": "Name of facility",
+        "anyOf": [
+          "facilityName"
+        ]
+      },
+      {
+        "label": "Name of client/resident",
+        "anyOf": [
+          "residentName"
+        ]
+      },
+      {
+        "label": "Client/resident or authorized representative signature",
+        "anyOf": [
+          "residentSignature",
+          "authorizedRepSignature"
+        ]
+      },
+      {
+        "label": "Client/resident or authorized representative date",
+        "anyOf": [
+          "residentSignDate",
+          "authorizedRepSignDate"
+        ]
+      },
+      {
+        "label": "Licensee/administrator signature",
+        "anyOf": [
+          "licenseeSignature"
+        ]
+      },
+      {
+        "label": "Licensee/administrator date",
+        "anyOf": [
+          "licenseeSignDate"
+        ]
+      }
+    ]
+  },
+  "moveInConfirmation": {
+    "title": "Move-In Confirmation",
+    "exhibit": "Exhibit C: Move In Confirmation Form",
+    "intro": [
+      "Behavioral Health Bridge Housing Program - Enriched Residential Care (ERC)"
+    ],
+    "sections": [
+      {
+        "title": "Program",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "champIbhisId",
+            "label": "CHAMP/IBHIS ID",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "programFundingSource",
+            "label": "Funding source",
+            "width": 6
+          },
+          {
+            "type": "choice",
+            "key": "ercProject",
+            "label": "ERC project",
+            "width": 12,
+            "options": [
+              "HSH",
+              "DMH"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "A. To Be Completed by DHS/DMH Enriched Residential Care (ERC) Team",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "participantFirstName",
+            "label": "First name",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "participantLastName",
+            "label": "Last name",
+            "width": 6
+          },
+          {
+            "type": "date",
+            "key": "participantDOB",
+            "label": "Date of birth",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "referralSource",
+            "label": "Referral source",
+            "width": 4
+          },
+          {
+            "type": "date",
+            "key": "dateReferralReceived",
+            "label": "Date referral received",
+            "width": 4
+          },
+          {
+            "type": "paragraph",
+            "text": "Facility Information",
+            "bold": true
+          },
+          {
+            "type": "text",
+            "key": "facilityName",
+            "label": "Facility name",
+            "width": 12
+          },
+          {
+            "type": "text",
+            "key": "facilityAddress",
+            "label": "Address",
+            "width": 12
+          },
+          {
+            "type": "text",
+            "key": "facilityCity",
+            "label": "City",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "facilityZip",
+            "label": "Zip",
+            "width": 3
+          },
+          {
+            "type": "text",
+            "key": "facilitySPA",
+            "label": "SPA",
+            "width": 3
+          },
+          {
+            "type": "text",
+            "key": "facilityPhone",
+            "label": "Phone",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "facilityFax",
+            "label": "Fax",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "facilityEmail",
+            "label": "Email",
+            "width": 4
+          },
+          {
+            "type": "date",
+            "key": "expectedMoveInDate",
+            "label": "Expected move in date",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "serviceProvider",
+            "label": "Service provider",
+            "width": 8
+          }
+        ]
+      },
+      {
+        "title": "B. Income",
+        "blocks": [
+          {
+            "type": "choice",
+            "key": "hasIncome",
+            "label": "Income",
+            "width": 6,
+            "options": [
+              "Yes",
+              "No"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "incomeSource",
+            "label": "Source of income",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "monthlyIncome",
+            "label": "Monthly amount received ($)",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "participantContribution",
+            "label": "Participant contribution ($)",
+            "width": 6
+          }
+        ]
+      },
+      {
+        "title": "C. To Be Completed by the Facility Administrator",
+        "blocks": [
+          {
+            "type": "date",
+            "key": "actualMoveInDate",
+            "label": "Actual move in date",
+            "width": 6
+          },
+          {
+            "type": "multiline",
+            "key": "arrivalCondition",
+            "label": "Client's condition at arrival",
+            "width": 12
+          },
+          {
+            "type": "choice",
+            "key": "clothingRequired",
+            "label": "Was clothing required?",
+            "width": 6,
+            "options": [
+              "Yes",
+              "No"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "clothingAmount",
+            "label": "Amount of clothing purchased ($)",
+            "width": 6
+          },
+          {
+            "type": "paragraph",
+            "text": "Facility Administrator may be reimbursed up to $100 maximum for one-time clothing allowance with proof of receipt."
+          }
+        ]
+      },
+      {
+        "title": "D. Signatures",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "ercStaffName",
+            "label": "DHS/DMH ERC staff (print name & title)",
+            "width": 12
+          },
+          {
+            "type": "signature",
+            "key": "ercStaffSignature",
+            "label": "DHS/DMH ERC staff signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "ercStaffSignDate",
+            "label": "DHS/DMH ERC staff date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "text",
+            "key": "facilityAdminName",
+            "label": "Facility administrator (print name & title)",
+            "width": 12
+          },
+          {
+            "type": "signature",
+            "key": "facilityAdminSignature",
+            "label": "Facility administrator signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "facilityAdminSignDate",
+            "label": "Facility administrator date",
+            "width": 4,
+            "signed": true
+          }
+        ]
+      }
+    ],
+    "required": [
+      {
+        "label": "First name",
+        "anyOf": [
+          "participantFirstName"
+        ]
+      },
+      {
+        "label": "Last name",
+        "anyOf": [
+          "participantLastName"
+        ]
+      },
+      {
+        "label": "Facility name",
+        "anyOf": [
+          "facilityName"
+        ]
+      },
+      {
+        "label": "Actual move in date",
+        "anyOf": [
+          "actualMoveInDate"
+        ]
+      },
+      {
+        "label": "Facility administrator name & title",
+        "anyOf": [
+          "facilityAdminName"
+        ]
+      },
+      {
+        "label": "Facility administrator signature",
+        "anyOf": [
+          "facilityAdminSignature"
+        ]
+      },
+      {
+        "label": "Facility administrator date",
+        "anyOf": [
+          "facilityAdminSignDate"
+        ]
+      }
+    ]
+  },
+  "participantExit": {
+    "title": "Participant Exit and Relocation",
+    "exhibit": "Exhibit E: Participant Exit and Relocation",
+    "intro": [
+      "Fax or e-mail this form to Enriched Residential Care (ERC) at DHS [(213) 895-0106] ERC-EXITS@dhs.lacounty.gov or DMH at [(213) 559-9258] DMH_ERC@dmh.lacounty.gov when a participant exits or relocates to other destinations within 72 hours.",
+      "FORMS MUST BE SUBMITTED UPON PARTICIPANT'S EXIT/RELOCATION."
+    ],
+    "sections": [
+      {
+        "title": "Participant Information",
+        "blocks": [
+          {
+            "type": "choice",
+            "key": "ercProject",
+            "label": "ERC project",
+            "width": 4,
+            "options": [
+              "DHS",
+              "DMH"
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "exitStatus",
+            "label": "Status",
+            "width": 4,
+            "options": [
+              "Relocating",
+              "Exiting"
+            ]
+          },
+          {
+            "type": "text",
+            "key": "mcwCm",
+            "label": "MCW/CM",
+            "width": 4
+          },
+          {
+            "type": "date",
+            "key": "dateSubmitted",
+            "label": "Date submitted",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "facilityName",
+            "label": "Facility name",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "facilityPhone",
+            "label": "Phone number",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "participantName",
+            "label": "Participant name",
+            "width": 8
+          },
+          {
+            "type": "text",
+            "key": "champIbhisId",
+            "label": "CHAMP/IBHIS ID",
+            "width": 4
+          },
+          {
+            "type": "date",
+            "key": "admissionDate",
+            "label": "Admission date",
+            "width": 4
+          },
+          {
+            "type": "date",
+            "key": "exitDate",
+            "label": "Exit date",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "lengthOfStay",
+            "label": "Length of stay (days)",
+            "width": 4
+          },
+          {
+            "type": "choice",
+            "key": "formCompletedBy",
+            "label": "Form completed by",
+            "width": 6,
+            "options": [
+              "Facility",
+              "MCW/CM",
+              "DHS/DMH"
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "mcwNotified",
+            "label": "Has MCW/CM been notified?",
+            "width": 6,
+            "options": [
+              "Yes",
+              "No"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Exit Reasons",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Check the field that best describes the circumstances."
+          },
+          {
+            "type": "choice",
+            "key": "exitReason",
+            "label": "Exit reasons",
+            "width": 6,
+            "options": [
+              "Family/Friend Unification",
+              "Required Higher Level of Care",
+              "Incarcerated",
+              "Required Lower Level of Care",
+              "Missing in Action/AWOL",
+              "Left Against Medical Advice",
+              "Obtained Permanent Supportive Housing",
+              "Deceased",
+              "Escorted out due to Violent/Inappropriate Behavior",
+              "Eviction",
+              "Assisted Living Waiver Program (ALWP) Approval",
+              "Voluntary Surrender/Exit",
+              "Other"
+            ],
+            "stacked": true
+          },
+          {
+            "type": "choice",
+            "key": "exitDestination",
+            "label": "Exit destinations",
+            "width": 6,
+            "options": [
+              "Hospital",
+              "Other Residential Non-Psychiatric Medical Facility",
+              "Skilled Nursing Facility or Long-Term Care Home",
+              "Emergency/Short-Term Shelter/Motel",
+              "Interim Housing",
+              "Street/Homelessness/Vehicle/Abandoned Building",
+              "Rental by Participant, no Ongoing Subsidy",
+              "Rental by Participant, Permanent Supportive Housing Subsidy",
+              "Living with Family, Permanent Tenure",
+              "Living with Friends, Permanent Tenure",
+              "Jail or Prison",
+              "No Exit Interview Completed / No Data Collected",
+              "Other"
+            ],
+            "stacked": true
+          },
+          {
+            "type": "text",
+            "key": "exitReasonOther",
+            "label": "Other exit reason",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "exitDestinationOther",
+            "label": "Other exit destination",
+            "width": 6
+          }
+        ]
+      },
+      {
+        "title": "Relocation Reasons",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Check the field that best describes the circumstances."
+          },
+          {
+            "type": "choice",
+            "key": "relocationReason",
+            "label": "Relocation reasons",
+            "width": 6,
+            "options": [
+              "Family Geographic Request",
+              "MCW/CM Request",
+              "Participant Geographic Request",
+              "Operator Relocation Request",
+              "Behavior Issue",
+              "Closer Proximity to Primary Care Physicians",
+              "Evictions",
+              "Facility Closure",
+              "Probation/AB109/Registered Sex Offender",
+              "Change in Health Conditions",
+              "Other"
+            ],
+            "stacked": true
+          },
+          {
+            "type": "choice",
+            "key": "relocationDestination",
+            "label": "Relocation destinations",
+            "width": 6,
+            "options": [
+              "Adult Residential Facility",
+              "Residential Care Facility for the Elderly",
+              "Short-Term stay at Skilled Nursing Facility",
+              "Long-Term Stay at Skilled Nursing Facility",
+              "Congregate Living Facility",
+              "Other"
+            ],
+            "stacked": true
+          },
+          {
+            "type": "text",
+            "key": "relocationReasonOther",
+            "label": "Other relocation reason",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "relocationDestinationOther",
+            "label": "Other relocation destination",
+            "width": 6
+          }
+        ]
+      },
+      {
+        "title": "New Housing Location, if Known",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "newHousingName",
+            "label": "Name",
+            "width": 12
+          },
+          {
+            "type": "text",
+            "key": "newHousingStreet",
+            "label": "Street",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "newHousingCity",
+            "label": "City",
+            "width": 3
+          },
+          {
+            "type": "text",
+            "key": "newHousingZip",
+            "label": "Zip code",
+            "width": 3
+          },
+          {
+            "type": "text",
+            "key": "newHousingContact",
+            "label": "Facility contact",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "newHousingPhone",
+            "label": "Administrator contact phone number",
+            "width": 4
+          },
+          {
+            "type": "text",
+            "key": "newHousingEmail",
+            "label": "Email",
+            "width": 4
+          }
+        ]
+      },
+      {
+        "title": "For DHS/DMH ERC Staff Use Only",
+        "blocks": [
+          {
+            "type": "date",
+            "key": "ercNotifiedDate",
+            "label": "Date DHS/DMH ERC staff was notified",
+            "width": 6
+          },
+          {
+            "type": "text",
+            "key": "ercApprovedBy",
+            "label": "Approved by DHS/DMH ERC staff",
+            "width": 6
+          },
+          {
+            "type": "choice",
+            "key": "notificationMethod",
+            "label": "Notification method",
+            "width": 12,
+            "options": [
+              "Called",
+              "Emailed"
+            ]
+          },
+          {
+            "type": "signature",
+            "key": "ercStaffSignature",
+            "label": "Signature",
+            "width": 8
+          },
+          {
+            "type": "date",
+            "key": "ercStaffSignDate",
+            "label": "Date",
+            "width": 4,
+            "signed": true
+          },
+          {
+            "type": "choice",
+            "key": "forfeitNotice",
+            "label": "Payment notice",
+            "width": 6,
+            "options": [
+              "Forfeit 30-Day Notice of Payment"
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "forfeitureReason",
+            "label": "Forfeiture reason",
+            "width": 6,
+            "options": [
+              "Death",
+              "Sister Facility",
+              ">72 Hours"
+            ]
+          }
+        ]
+      }
+    ],
+    "required": [
+      {
+        "label": "Status",
+        "anyOf": [
+          "exitStatus"
+        ]
+      },
+      {
+        "label": "Date submitted",
+        "anyOf": [
+          "dateSubmitted"
+        ]
+      },
+      {
+        "label": "Facility name",
+        "anyOf": [
+          "facilityName"
+        ]
+      },
+      {
+        "label": "Participant name",
+        "anyOf": [
+          "participantName"
+        ]
+      },
+      {
+        "label": "Exit date",
+        "anyOf": [
+          "exitDate"
+        ]
+      },
+      {
+        "label": "Form completed by",
+        "anyOf": [
+          "formCompletedBy"
+        ]
+      },
+      {
+        "label": "Exit or relocation reason",
+        "anyOf": [
+          "exitReason",
+          "relocationReason"
+        ]
+      }
+    ]
+  }
+}
