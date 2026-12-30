@@ -4,6 +4,7 @@ const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
 const { logUserAction } = require('../config/logAction');
 const { requireSignedFormUnlock, canUnlockSignedForms } = require('../middleware/signedFormUnlock');
+const { getFaithHavenForm, missingFields, signedKeys } = require('../utils/faithHavenForms');
 
 const router = express.Router();
 
@@ -39,7 +40,10 @@ const VALID_FORM_TYPES = [
   'healthDisclosure',    // ← Was missing
   'consentPhoto',
   'housingAgreement',    // ← Was missing
-  'calaimVerbalOptIn'    // ← CalAIM Community Supports verbal consent (ODR/HSH)
+  'calaimVerbalOptIn',   // ← CalAIM Community Supports verbal consent (ODR/HSH)
+  'occupancyAgreement',  // Faith Haven housing forms (config/faithHavenForms.json)
+  'moveInConfirmation',
+  'participantExit'
 ];
 
 // ============================================================================
@@ -252,6 +256,9 @@ const FORM_METADATA = {
   consentPhoto:     { formNumber: 14, priority: 'medium' },
   housingAgreement: { formNumber: 15, priority: 'low'    },
   calaimVerbalOptIn:{ formNumber: 16, priority: 'high'   },
+  occupancyAgreement:{ formNumber: 17, priority: 'high'  },
+  moveInConfirmation:{ formNumber: 18, priority: 'high'  },
+  participantExit:  { formNumber: 19, priority: 'low'    },
 };
 
 // Per-form signature field names, as sent by each form's getFormData()
@@ -277,9 +284,11 @@ const SIGNATURE_FIELDS = {
 /**
  * A form is complete (and therefore locked) only once it carries a signature.
  * The client-sent completionPercentage is display-only: trusting it would
- * lock forms that were never signed.
+ * lock forms that were never signed. The Faith Haven forms have several
+ * signers (or none, for the exit form), so they list their own requirements.
  */
 function isFormComplete(formType, formData) {
+  if (getFaithHavenForm(formType)) return missingFields(formType, formData).length === 0;
   const sigField = SIGNATURE_FIELDS[formType] || 'signature';
   return !!(formData[sigField] && String(formData[sigField]).trim().length >= 2);
 }
@@ -290,7 +299,7 @@ function isFormComplete(formType, formData) {
  * fields under a `formData` key.
  */
 function clearSignatureFields(formType, data) {
-  const fields = new Set([SIGNATURE_FIELDS[formType] || 'signature', 'signature', 'clientSignature']);
+  const fields = new Set([SIGNATURE_FIELDS[formType] || 'signature', 'signature', 'clientSignature', ...signedKeys(formType)]);
   const strip = (obj) => {
     const out = { ...obj };
     fields.forEach(f => { delete out[f]; });
@@ -470,6 +479,14 @@ router.post('/:clientID/form/:formType', async (req, res) => {
       Object.assign(errors, validateConsentPhoto(req.body));
     }
     
+    const missing = missingFields(formType, req.body);
+    if (missing.length > 0) {
+      return res.status(422).json({
+        message: `Please complete before submitting: ${missing.join(', ')}`,
+        errors: { missing },
+      });
+    }
+
     // Validate completion percentage for all forms
     Object.assign(errors, validateCompletionPercentage(req.body.completionPercentage));
     

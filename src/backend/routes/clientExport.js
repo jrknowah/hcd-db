@@ -17,6 +17,7 @@ const PDFDocument = require('pdfkit');
 const sql = require('mssql');
 const { getPool } = require('../store/azureSql');
 const authenticateToken = require('../middleware/auth');
+const { FAITH_HAVEN_SITE, getFaithHavenForm } = require('../utils/faithHavenForms');
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -428,6 +429,10 @@ const S2_FORM_CONFIGS = [
   { typeID: 'healthDisclosure', number: 13, label: 'Authorization For Use and/or Disclosure of Health/Mental Health Information', sigField: 'atrClientSign'     },
   { typeID: 'consentPhoto',     number: 14, label: 'Consent to Taking / Sharing Photograph',                                      sigField: 'consentPhotoSign1' },
   { typeID: 'housingAgreement', number: 15, label: 'Interim Housing (Shelter) Agreement',                                         sigField: 'housingAgreeeSign' },
+  // Faith Haven only: exported for that site's clients, or once one is started
+  { typeID: 'occupancyAgreement', number: 17, label: 'Occupancy Agreement',             site: FAITH_HAVEN_SITE },
+  { typeID: 'moveInConfirmation', number: 18, label: 'Move-In Confirmation',            site: FAITH_HAVEN_SITE },
+  { typeID: 'participantExit',    number: 19, label: 'Participant Exit and Relocation', site: FAITH_HAVEN_SITE },
 ];
 
 // ─── Section 2 — Form-specific field renderers ───────────────────────────────
@@ -648,7 +653,66 @@ function s2_renderHousingAgreement(doc, fd) {
   if (fd.specialConditions || fd.notes) drawField(doc, 'Special Conditions', fd.specialConditions || fd.notes);
 }
 
+// Faith Haven forms: the full form text with the answers, so the export stands
+// on its own as a copy of the signed document.
+function s2_renderFaithHaven(formType) {
+  return (doc, fd) => {
+    const form = getFaithHavenForm(formType);
+    const paragraph = (text, bold = false, indent = 0) => {
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9)
+         .text(text, doc.page.margins.left + indent, doc.y, {
+           width: doc.page.width - doc.page.margins.left - doc.page.margins.right - indent,
+         });
+      doc.x = doc.page.margins.left;
+      doc.moveDown(0.3);
+    };
+    const display = (block) => {
+      const value = String(fd[block.key] ?? '').trim();
+      if (!value) return '-';
+      if (block.type === 'date') {
+        const [y, m, d] = value.slice(0, 10).split('-');
+        return y && m && d ? `${m}/${d}/${y}` : value;
+      }
+      // Only the last 4 digits leave the system
+      if (block.type === 'ssn') return `***-**-${value.replace(/\D/g, '').slice(-4)}`;
+      return value;
+    };
+
+    paragraph(form.exhibit, true);
+    form.intro.forEach(text => paragraph(text));
+
+    form.sections.forEach(section => {
+      ensureSpace(doc, 60);
+      drawSubHeader(doc, section.title);
+      let pairs = [];
+      const flush = () => { if (pairs.length) drawTwoColumn(doc, pairs); pairs = []; };
+
+      section.blocks.forEach(block => {
+        if (block.type === 'paragraph') { flush(); paragraph(block.text, block.bold); }
+        else if (block.type === 'list') { flush(); block.items.forEach(item => paragraph(item, false, 12)); }
+        else if (block.type === 'multiline') { flush(); drawField(doc, block.label, display(block)); }
+        else if (block.type === 'table') {
+          flush();
+          const rows = Array.from({ length: block.rows }, (_, r) =>
+            block.columns.map((_c, c) => String(fd[`${block.key}_${r}_${c}`] ?? '').trim()))
+            .filter(cells => cells.some(Boolean));
+          if (!rows.length) { noData(doc, 'None listed.'); return; }
+          rows.forEach((cells, r) => {
+            paragraph(`Service ${r + 1}`, true);
+            drawTwoColumn(doc, block.columns.map((column, c) => [column, cells[c] || '-']));
+          });
+        }
+        else pairs.push([block.label, display(block)]);
+      });
+      flush();
+    });
+  };
+}
+
 const S2_FORM_RENDERERS = {
+  occupancyAgreement: s2_renderFaithHaven('occupancyAgreement'),
+  moveInConfirmation: s2_renderFaithHaven('moveInConfirmation'),
+  participantExit:    s2_renderFaithHaven('participantExit'),
   orientation:      s2_renderOrientation,
   clientRights:     s2_renderClientRights,
   consentTreatment: s2_renderConsentTreatment,
@@ -747,6 +811,13 @@ function renderS2FormBlock(doc, cfg, rec) {
     || fd[cfg.sigField]                  // then formData blob with per-form field name
     || fd['signature'];                  // generic fallback
 
+  // Faith Haven forms show each party's signature in place within the form
+  if (cfg.site) {
+    S2_FORM_RENDERERS[cfg.typeID](doc, fd);
+    doc.moveDown(0.5);
+    return;
+  }
+
   drawSubHeader(doc, 'Electronic Signature');
   if (sigVal && String(sigVal).trim().length >= 2) {
     doc.font('Helvetica-Bold').fontSize(9).fillColor('#2E7D32')
@@ -789,7 +860,7 @@ function renderS2FormBlock(doc, cfg, rec) {
 
 // ─── Section 2 — summary table ───────────────────────────────────────────────
 
-function renderS2SummaryTable(doc, byType) {
+function renderS2SummaryTable(doc, byType, configs) {
   const w = doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
   drawSubHeader(doc, 'Authorization Forms — Completion Summary');
@@ -807,7 +878,7 @@ function renderS2SummaryTable(doc, byType) {
     widths:      [22, (w - 22) * 0.50, (w - 22) * 0.18, (w - 22) * 0.14, (w - 22) * 0.18],
     headerColor: '#1976D2',
     altColor:    '#E3F2FD',
-    rows: S2_FORM_CONFIGS.map(cfg => {
+    rows: configs.map(cfg => {
       const rec = byType[cfg.typeID];
       return [
         String(cfg.number),
@@ -855,12 +926,23 @@ async function renderSection2(doc, pool, clientID) {
   });
 
   // ── 2. Overall stats ──────────────────────────────────────────────────────
-  const total      = S2_FORM_CONFIGS.length;
+  let clientSite = '';
+  try {
+    const r = await pool.request()
+      .input('clientID', sql.NVarChar, clientID)
+      .query('SELECT clientSite FROM dbo.Clients WHERE clientID = @clientID');
+    clientSite = String(r.recordset[0]?.clientSite || '').trim();
+  } catch (e) {
+    console.warn('Client site not available for Section 2 export:', e.message);
+  }
+  const configs = S2_FORM_CONFIGS.filter(cfg => !cfg.site || cfg.site === clientSite || byType[cfg.typeID]);
+
+  const total      = configs.length;
   let   completed  = 0;
   let   inProgress = 0;
   let   totalPct   = 0;
 
-  S2_FORM_CONFIGS.forEach(cfg => {
+  configs.forEach(cfg => {
     const rec = byType[cfg.typeID];
     if (!rec) return;
     if (rec.status === 'completed' || rec.status === 'submitted') completed++;
@@ -893,10 +975,10 @@ async function renderSection2(doc, pool, clientID) {
   ]);
 
   // ── 3. Summary table ──────────────────────────────────────────────────────
-  renderS2SummaryTable(doc, byType);
+  renderS2SummaryTable(doc, byType, configs);
 
   // ── 4. Full detail block per form (one page each) ─────────────────────────
-  S2_FORM_CONFIGS.forEach(cfg => {
+  configs.forEach(cfg => {
     renderS2FormBlock(doc, cfg, byType[cfg.typeID] || null);
   });
 
@@ -2607,6 +2689,6 @@ router.get('/client/:clientID/pdf/med-face-sheet', authenticateToken, async (req
   });
 });
 
-router._test = { parseSections, formatList };
+router._test = { parseSections, formatList, renderSection2 };
 
 module.exports = router;

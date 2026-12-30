@@ -20,8 +20,8 @@ describe('AuthSig - Authorization Forms Container', () => {
     it('should display form statistics chips', () => {
       renderWithProviders(<AuthSig />);
       
-      expect(screen.getByText('15 Total Forms')).toBeInTheDocument();
-      expect(screen.getByText('15 Currently Shown')).toBeInTheDocument();
+      expect(screen.getByText('18 Total Forms')).toBeInTheDocument();
+      expect(screen.getByText('18 Currently Shown')).toBeInTheDocument();
       expect(screen.getByText(/~\d+ minutes total/)).toBeInTheDocument();
     });
 
@@ -159,14 +159,14 @@ describe('AuthSig - Authorization Forms Container', () => {
       const user = userEvent.setup();
       renderWithProviders(<AuthSig />);
       
-      const initialCount = screen.getByText('15 Currently Shown');
+      const initialCount = screen.getByText('18 Currently Shown');
       expect(initialCount).toBeInTheDocument();
       
       const legalFilterButton = screen.getByRole('button', { name: 'Legal Forms' });
       await user.click(legalFilterButton);
       
       await waitFor(() => {
-        expect(screen.queryByText('15 Currently Shown')).not.toBeInTheDocument();
+        expect(screen.queryByText('18 Currently Shown')).not.toBeInTheDocument();
       });
     });
   });
