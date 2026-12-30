@@ -55,7 +55,7 @@ require.cache[azureSqlPath] = {
   exports: { getPool: async () => fakePool, connectToAzureSQL: async () => fakePool },
 };
 
-const { createAccessAudit, resourceTypeFrom, recordIdFrom } = require('../middleware/accessAudit.js');
+const { createAccessAudit, resourceTypeFrom, recordIdFrom, requestSucceeded } = require('../middleware/accessAudit.js');
 const { clientSiteParam } = require('../middleware/clientSiteAccess.js');
 
 const USER = { email: 'cm@hope.org', userId: 'oid-1', name: 'Case Manager', groups: [] };
@@ -158,6 +158,19 @@ describe('access audit middleware', () => {
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0]).toMatchObject({ clientID: 'OTHER-SITE', success: false });
     expect(JSON.parse(auditRows[0].newValues).status).toBe(403);
+  });
+
+  it('does not count a read that finds nothing as a failure', () => {
+    // e.g. GET /api/assessment-care-plans/:clientID for a client with no care plan yet
+    expect(requestSucceeded('GET', 404)).toBe(true);
+    expect(requestSucceeded('HEAD', 404)).toBe(true);
+    expect(requestSucceeded('GET', 200)).toBe(true);
+    // A change that finds nothing, a refusal and a server error still are
+    expect(requestSucceeded('DELETE', 404)).toBe(false);
+    expect(requestSucceeded('PUT', 404)).toBe(false);
+    expect(requestSucceeded('GET', 403)).toBe(false);
+    expect(requestSucceeded('GET', 401)).toBe(false);
+    expect(requestSucceeded('GET', 500)).toBe(false);
   });
 
   it('skips requests that name no client or record, unmatched routes and signed-out callers', async () => {

@@ -11,7 +11,8 @@
 //   recordID   the record ID from the URL, or the client ID when there is none
 //   clientID   from :clientID, or clientID in the query string or JSON body
 //   IPAddress  req.ip (trust proxy is set), when the column exists
-//   success    false for a refused or failed request (status 400+), when the column exists
+//   success    false for a refused or failed request (status 400+), when the column exists;
+//              a read that finds nothing (GET 404, e.g. no care plan yet) is not a failure
 //   newValues  { method, status } only
 //   timestamp  when the response finished
 //
@@ -25,6 +26,12 @@
 // failure is logged to the console and the request is not affected.
 
 const sql = require('mssql');
+
+// A read that finds nothing (e.g. a client with no assessment care plan yet)
+// is answered 404 by many routes. The chart was opened, nothing went wrong, so
+// it is not counted as a failure. Refusals (401/403) and errors (5xx) are.
+const requestSucceeded = (method, status) =>
+  status < 400 || (status === 404 && (method === 'GET' || method === 'HEAD'));
 
 const ACTIONS = {
   GET: 'VIEW_RECORD',
@@ -110,7 +117,7 @@ function buildEntry(req, res, now = new Date()) {
     clientID,
     ip: clientIp(req),
     // A refused or failed request (e.g. a client at another site) is still recorded
-    success: res.statusCode < 400,
+    success: requestSucceeded(req.method, res.statusCode),
     details: { method: req.method, status: res.statusCode },
     timestamp: now,
   };
@@ -213,6 +220,7 @@ module.exports = {
   resourceTypeFrom,
   recordIdFrom,
   clientIdFrom,
+  requestSucceeded,
   ACTIONS,
   VIEW_MERGE_MS,
 };
