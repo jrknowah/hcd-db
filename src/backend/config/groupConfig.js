@@ -20,6 +20,7 @@ export const GROUP_MAPPINGS = {
   'hope_pacific': '1985ac8b-285d-45c1-9d0e-1ded3d3f6fca',
   'hope_heart': '',
   'hope_hope': '',
+  'hope_faith': '',
   'hope_downey': '',
   'hope_heritage': '',
   'hope_northridge': '',

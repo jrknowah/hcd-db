@@ -19,6 +19,7 @@ const SITE_GROUPS = {
   'Pacific': '1985ac8b-285d-45c1-9d0e-1ded3d3f6fca',        // hope_pacific
   'Heart Haven': '',                                         // hope_heart
   'Hope Haven': '',                                          // hope_hope
+  'Faith Haven': '',                                         // hope_faith
   'Downey': '',                                              // hope_downey
   'Heritage House': '',                                      // hope_heritage
   'Northridge': '',                                          // hope_northridge
