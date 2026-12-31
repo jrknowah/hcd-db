@@ -11,8 +11,9 @@ import FORMS from '../../backend/config/faithHavenForms.json';
 /**
  * FaithHavenForm (Section 2)
  *
- * Renders the three Faith Haven housing forms (Occupancy Agreement, Move-In
- * Confirmation, Participant Exit and Relocation) from their shared definition in
+ * Renders the four Faith Haven forms (Exhibit B Occupancy Agreement, C Move-In
+ * Confirmation, E Participant Exit and Relocation, I Payment Responsibilities)
+ * from their shared definition in
  * backend/config/faithHavenForms.json. Saving, submitting and locking are
  * handled by the form dialog in AuthSig.jsx.
  */
@@ -122,6 +123,22 @@ const FaithHavenForm = forwardRef(({ clientID, formType }, ref) => {
           {block.items.map(item => (
             <Typography variant="body2" key={item} sx={{ pl: 3, mb: 0.5 }}>{item}</Typography>
           ))}
+        </Grid>
+      );
+    }
+    if (block.type === 'initials') {
+      return (
+        <Grid size={12} key={block.key} sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
+          <TextField
+            size="small"
+            label="Initials"
+            value={values[block.key]}
+            onChange={(e) => setValue(block.key, e.target.value)}
+            autoComplete="off"
+            sx={{ width: 100, flexShrink: 0 }}
+            inputProps={{ maxLength: 5, 'aria-label': block.label }}
+          />
+          <Typography variant="body2" sx={{ pt: 0.5 }}>{block.text}</Typography>
         </Grid>
       );
     }

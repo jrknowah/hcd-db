@@ -106,6 +106,9 @@ const MockComponent = ({ title, clientID }) => (
 );
 
 // Form configuration data - IDs match backend
+// Category for the forms only Faith Haven uses; listed first in the filter
+const FAITH_HAVEN = 'Faith Haven';
+
 const FORM_CONFIGS = [
   {
     id: 'orientation',
@@ -275,44 +278,53 @@ const FORM_CONFIGS = [
   },
   {
     id: 'occupancyAgreement',
-    title: 'Occupancy Agreement',
-    description: 'Exhibit B: services, rates, facility policies and signatures for Faith Haven residents',
+    title: 'Faith Haven - Exhibit B: Occupancy Agreement',
+    description: 'Services, rates, facility policies and signatures',
     icon: HomeIcon,
     component: FaithHavenForm,
     hasLogo: false,
-    category: 'housing',
+    category: FAITH_HAVEN,
     priority: 'high',
-    estimatedTime: '15 min',
-    programs: ['Faith Haven']
+    estimatedTime: '15 min'
   },
   {
     id: 'moveInConfirmation',
-    title: 'Move-In Confirmation',
-    description: 'Exhibit C: Enriched Residential Care move-in details for Faith Haven residents',
+    title: 'Faith Haven - Exhibit C: Move-In Confirmation',
+    description: 'Enriched Residential Care move-in details',
     icon: AssignmentIcon,
     component: FaithHavenForm,
     hasLogo: false,
-    category: 'housing',
+    category: FAITH_HAVEN,
     priority: 'high',
-    estimatedTime: '8 min',
-    programs: ['Faith Haven']
+    estimatedTime: '8 min'
   },
   {
     id: 'participantExit',
-    title: 'Participant Exit and Relocation',
-    description: 'Exhibit E: send to ERC within 72 hours when a Faith Haven resident exits or relocates',
+    title: 'Faith Haven - Exhibit E: Participant Exit and Relocation',
+    description: 'Send to ERC within 72 hours when a resident exits or relocates',
     icon: BusinessIcon,
     component: FaithHavenForm,
     hasLogo: false,
-    category: 'housing',
+    category: FAITH_HAVEN,
     priority: 'low',
-    estimatedTime: '8 min',
-    programs: ['Faith Haven']
+    estimatedTime: '8 min'
+  },
+  {
+    id: 'paymentResponsibilities',
+    title: 'Faith Haven - Exhibit I: Payment Responsibilities',
+    description: 'How income is used for room and board, initialed and signed by the client',
+    icon: AssignmentIcon,
+    component: FaithHavenForm,
+    hasLogo: false,
+    category: FAITH_HAVEN,
+    priority: 'high',
+    estimatedTime: '5 min'
   }
 ];
 
 // Category and priority color configurations
 const CATEGORY_COLORS = {
+  [FAITH_HAVEN]: 'primary',
   intake: 'primary',
   legal: 'secondary', 
   medical: 'error',
@@ -369,7 +381,6 @@ const PROGRAM_COLORS = {
   JCM:   { bg: '#6a1b9a', fg: '#ffffff' },
   LAHSA: { bg: '#ef6c00', fg: '#ffffff' },
   JCOD:  { bg: '#283593', fg: '#ffffff' },
-  'Faith Haven': { bg: '#00695c', fg: '#ffffff' },
 };
 
 // ============================================================================
@@ -1122,7 +1133,7 @@ const AuthSig = () => {
   }, [dispatch, clientID]);
   
   // Get unique categories from the configuration
-  const categories = [...new Set(FORM_CONFIGS.map(form => form.category))];
+  const categories = [...new Set([FAITH_HAVEN, ...FORM_CONFIGS.map(form => form.category)])];
   
   // Filter forms based on category
   const filteredForms = categoryFilter === 'all' 

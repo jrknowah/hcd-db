@@ -1,6 +1,7 @@
 -- ========================================
 -- Section 2: Faith Haven housing forms
--- (occupancyAgreement, moveInConfirmation, participantExit)
+-- (occupancyAgreement, moveInConfirmation, participantExit,
+-- paymentResponsibilities)
 -- Idempotent: safe to run more than once. Run before deploying the backend
 -- that includes these forms.
 --

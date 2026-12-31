@@ -51,7 +51,8 @@ const VALID_FORM_TYPES = [
   'calaimVerbalOptIn',   // ← CalAIM Community Supports verbal consent (ODR/HSH)
   'occupancyAgreement',  // Faith Haven housing forms (config/faithHavenForms.json)
   'moveInConfirmation',
-  'participantExit'
+  'participantExit',
+  'paymentResponsibilities'
 ];
 
 // ============================================================================
@@ -267,6 +268,7 @@ const FORM_METADATA = {
   occupancyAgreement:{ formNumber: 17, priority: 'high'  },
   moveInConfirmation:{ formNumber: 18, priority: 'high'  },
   participantExit:  { formNumber: 19, priority: 'low'    },
+  paymentResponsibilities: { formNumber: 20, priority: 'high' },
 };
 
 // Per-form signature field names, as sent by each form's getFormData()

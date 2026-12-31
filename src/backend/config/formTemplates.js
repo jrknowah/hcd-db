@@ -34,6 +34,7 @@ const FORM_TEMPLATE_VERSIONS = {
   occupancyAgreement: '1',
   moveInConfirmation: '1',
   participantExit:    '1',
+  paymentResponsibilities: '1',
 };
 
 const templateVersionFor = (formType) => FORM_TEMPLATE_VERSIONS[formType] || null;

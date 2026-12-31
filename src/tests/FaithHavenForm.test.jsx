@@ -39,10 +39,20 @@ describe('Faith Haven', () => {
     expect(hhhSiteList2.map(s => s.value)).toContain('Faith Haven');
   });
 
+  it('has its own category, first in the list, with exactly the four forms', async () => {
+    const user = userEvent.setup();
+    render();
+    const chips = [...document.querySelectorAll('.MuiChip-label')].map(el => el.textContent).filter(t => / Forms$/.test(t) && !/Total/.test(t));
+    expect(chips.slice(0, 2)).toEqual(['All Forms', 'Faith Haven Forms']);
+    await user.click(screen.getByText('Faith Haven Forms'));
+    expect(screen.getByText('4 Currently Shown')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Faith Haven - Exhibit [BCEI]:/)).toHaveLength(4);
+  }, 20000);
+
   it('fills in the client, keeps edits across the preview, and submits the exit form', async () => {
     const user = userEvent.setup();
     render();
-    const dialog = await openForm(user, 'Participant Exit and Relocation');
+    const dialog = await openForm(user, 'Faith Haven - Exhibit E: Participant Exit and Relocation');
 
     expect(await within(dialog).findByLabelText('Participant name')).toHaveValue('Jane Client');
     expect(within(dialog).getByLabelText('Admission date')).toHaveValue('2026-11-01');
@@ -74,8 +84,9 @@ describe('Faith Haven', () => {
   }, 30000);
 
   it.each([
-    ['Occupancy Agreement', 'Name of client/resident', 'Licensee/administrator signature'],
-    ['Move-In Confirmation', 'Actual move in date', 'Facility administrator signature'],
+    ['Faith Haven - Exhibit B: Occupancy Agreement', 'Name of client/resident', 'Licensee/administrator signature'],
+    ['Faith Haven - Exhibit C: Move-In Confirmation', 'Actual move in date', 'Facility administrator signature'],
+    ['Faith Haven - Exhibit I: Payment Responsibilities', 'Initials, statement 4', 'Signature of client/individual/legal representative'],
   ])('shows the %s', async (title, ...labels) => {
     const user = userEvent.setup();
     render();
